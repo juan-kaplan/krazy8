@@ -1,3 +1,5 @@
+# Same values as crazy8_bringup/config/planner.yaml (what the nodes run with); this copy is a fixture for the
+# core's tests and plot tools: change both together.
 # Every value of the assignment and every tuning value. Lengths in m, times in s, angles in rad.
 # Starting values: the ones marked (guess) are not in the assignment and are to be measured or tuned.
 room_min: [-2.0, -2.0, 0.0]

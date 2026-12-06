@@ -1,0 +1,8 @@
+# B1's example mission: the goal is on the other side of the wall, so the group goes through the window.
+scenario_node:
+  ros__parameters:
+    publish_rate: 10.0
+    window_center: [0.0, 0.0, 1.0]
+    window_quat: [0.0, 0.0, 0.0, 1.0]   # x, y, z, w
+    origins: [-2.0, -2.0, 0.0,  -1.6, -1.7, 0.0,  -1.2, -1.4, 0.0]   # x, y, z of each drone
+    goal: [1.8, 0.0, 1.0]

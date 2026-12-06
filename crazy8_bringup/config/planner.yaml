@@ -1,0 +1,32 @@
+# What the planner node runs with. crazy8_core/config/example.yaml holds the same values as a fixture for the
+# core's tests and plot tools: change both together. Lengths in m, times in s, angles in rad.
+planner_node:
+  ros__parameters:
+    inputs_latched: false       # false: best effort, volatile inputs; true: reliable, transient local
+    room_min: [-2.0, -2.0, 0.0]
+    room_max: [2.0, 2.0, 2.0]
+    min_height: 0.50
+    takeoff_height: 0.50
+    wall_thickness: 0.10        # dP (guess)
+    window_radius: 0.30         # r_v (guess)
+    wall_clearance: 0.30        # D_P (guess)
+    window_normal_axis: x       # which axis of T_v's rotation is the wall normal (the course does not say)
+    min_normal_horizontal: 0.9  # reject a wall whose normal has a smaller horizontal part (guess)
+    drone_radius: 0.07          # Crazyflie with prop guards (guess)
+    min_separation: 0.15
+    formation_side: 0.275
+    formation_min: 0.25
+    formation_max: 0.30
+    formation_yaw: 0.0
+    line_spacing: 0.40
+    approach_distance: 0.30     # group centre this far from the wall plane when the line is formed (guess)
+    break_radius: 0.15          # minimum length of the run along the window axis where the line forms or dissolves (guess)
+    downwash_radius: 0.15       # (guess)
+    downwash_dz: 0.10           # (guess)
+    leg_overlap: 0.5            # legs overlap by half of the shorter one (guess)
+    seconds_per_metre: 1.5
+    max_accel: 3.0              # (guess)
+    max_speed: 2.0              # (guess)
+    hold_time: 2.0
+    plan_dt: 0.02
+    tol: 1.0e-6                 # slack for float noise in the checks
