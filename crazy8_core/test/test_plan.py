@@ -33,8 +33,8 @@ def test_plan_starts_at_starts_and_ends_above_origins(mission, params, n):
 def test_labels_follow_the_legs(mission, params):
     plan, _, _ = build(mission, params, 3)
     order = [plan.label[0]] + [b for a, b in zip(plan.label, plan.label[1:]) if a != b]
-    assert order == ["assemble", "formation", "morph", "cross", "morph", "formation", "hold", "morph", "cross",
-                     "morph", "formation", "disassemble"]
+    assert order == ["assemble", "formation", "morph", "cross", "morph", "formation", "hold", "formation", "morph",
+                     "cross", "morph", "formation", "disassemble"]
 
 
 def test_same_side_plan_never_crosses_the_wall(mission, params):
