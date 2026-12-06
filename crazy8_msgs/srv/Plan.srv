@@ -1,0 +1,6 @@
+# Ask the planner for a plan. Empty `starts`: each drone starts at its origin + takeoff_height.
+geometry_msgs/Point[] starts   # m, world frame, one per drone in the order of drone_names
+---
+bool ok                        # false: nothing was published, see `violations`
+uint32 plan_id                 # id of the published plan (0 when not ok)
+string[] violations            # one readable reason per line when not ok
