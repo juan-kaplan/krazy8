@@ -7,8 +7,8 @@ and disassemble), with the minimum-jerk timing of profile.py, so the plan is sta
 
 The bracket is only there when the group centre starts and ends on different sides of the wall: it goes to an
 approach point on the window axis, straight through the window centre to an exit point on the other side, and on.
-The line is formed at the approach point, so the whole line is clear of the wall slab before the lead drone
-enters it. Without a crossing the bracket is a single `formation` leg.
+The line is formed at the approach point, `approach_distance` from the wall plane (measured at the lead drone),
+and from there on every drone is on the window axis. Whether that is safe for the wall slab is the checks' job. Without a crossing the bracket is a single `formation` leg.
 
 Velocity and acceleration are np.gradient of the sampled positions (np.gradient is central, so the plan is
 self-consistent at its own sample rate, which is what the checks and the follower see).
@@ -114,7 +114,7 @@ def _route(c0, c1, tri, window, p):
         return [_group_leg(c0, c1, tri, tri, None, p)]
     line = line_offsets(tri, -s0 * horizontal_normal(window), p)
     reach = max(np.linalg.norm(line, axis=1).max(), np.linalg.norm(tri, axis=1).max())
-    a = p.wall_thickness / 2 + p.wall_clearance + reach  # the whole line is out of the slab at the approach point
+    a = p.approach_distance + reach  # centre distance at which the lead is approach_distance from the wall
     near = window.center + s0 * a * window.normal
     far = window.center - s0 * a * window.normal
     return [_group_leg(c0, near, tri, line, "in", p),
