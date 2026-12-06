@@ -19,7 +19,7 @@ formation_max: 0.30
 formation_yaw: 0.0
 line_spacing: 0.40
 approach_distance: 0.30     # group centre this far from the wall plane when the line is formed (guess)
-break_radius: 0.15          # metres of a leg used to form or dissolve the line (guess)
+break_radius: 0.15          # minimum length of the run along the window axis where the line forms or dissolves (guess)
 downwash_radius: 0.15       # (guess)
 downwash_dz: 0.10           # (guess)
 

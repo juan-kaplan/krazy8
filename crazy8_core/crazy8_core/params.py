@@ -28,7 +28,7 @@ class Params:
     formation_yaw: float        # turns the formation about z
     line_spacing: float         # distance between neighbours in the line through the window
     approach_distance: float    # the group centre's distance to the wall plane when the line is formed
-    break_radius: float         # metres of a leg used to form or dissolve the line
+    break_radius: float         # minimum length of the run along the window axis where the line forms or dissolves
     downwash_radius: float      # horizontal distance under which one drone must not be below another
     downwash_dz: float          # ... if it is more than this lower
     leg_overlap: float          # the next leg starts this fraction of the shorter leg's time before the current one ends (0: stop)
