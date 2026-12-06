@@ -29,7 +29,7 @@ def test_line_has_the_lead_first_and_the_spacing(params):
 
 def test_blend_is_continuous_and_reaches_the_ends(params):
     length = 2.0
-    x = np.linspace(0, length, 2001)
+    x = np.linspace(0, length, 20001)
     for mode, first, last in (("in", 0, 1), ("out", 1, 0)):
         w = blend(x, length, mode, params)
         assert w[0] == first and np.isclose(w[-1], last)
