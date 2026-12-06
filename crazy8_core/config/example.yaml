@@ -18,13 +18,13 @@ formation_min: 0.25
 formation_max: 0.30
 formation_yaw: 0.0
 line_spacing: 0.40
-break_radius: 0.60          # metres of a leg used to form or dissolve the line (guess)
+break_radius: 0.30          # metres of a leg used to form or dissolve the line (guess)
 downwash_radius: 0.15       # (guess)
 downwash_dz: 0.10           # (guess)
 
 seconds_per_metre: 1.5
-max_accel: 1.5              # (guess)
-max_speed: 1.5              # (guess)
+max_accel: 3.0              # (guess)
+max_speed: 2.0              # (guess)
 hold_time: 2.0
 plan_dt: 0.02
 tol: 1.0e-6                 # slack for float noise in the checks
