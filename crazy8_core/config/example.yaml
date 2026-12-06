@@ -23,6 +23,7 @@ break_radius: 0.15          # metres of a leg used to form or dissolve the line 
 downwash_radius: 0.15       # (guess)
 downwash_dz: 0.10           # (guess)
 
+leg_overlap: 0.5            # legs overlap by half of the shorter one (guess)
 seconds_per_metre: 1.5
 max_accel: 3.0              # (guess)
 max_speed: 2.0              # (guess)

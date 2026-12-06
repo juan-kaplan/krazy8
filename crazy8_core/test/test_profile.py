@@ -1,27 +1,22 @@
 import numpy as np
 
-from crazy8_core.profile import duration, leg_progress, min_jerk
+from crazy8_core.profile import duration, min_jerk
 
 
-def test_leg_starts_and_ends_at_rest(params):
-    s = leg_progress(2.0, params)
-    v = np.gradient(s, params.plan_dt)
-    assert s[0] == 0 and s[-1] == 1
+def test_min_jerk_ends_at_rest():
+    tau = np.linspace(0, 1, 1001)
+    s = min_jerk(tau)
+    v = np.gradient(s, tau)
+    assert s[0] == 0 and s[-1] == 1 and np.all(np.diff(s) >= 0)
     assert abs(v[0]) < 1e-2 and abs(v[-1]) < 1e-2
-    assert np.all(np.diff(s) >= 0)
-
-
-def test_peak_accel_is_under_max_accel_on_a_short_leg(params):
-    length = 0.5  # short: the acceleration rule is the one that sets the time
-    assert duration(length, params) > length * params.seconds_per_metre
-    s = leg_progress(length, params)
-    acc = np.gradient(np.gradient(length * s, params.plan_dt), params.plan_dt)
-    assert np.abs(acc).max() <= params.max_accel
-
-
-def test_long_leg_is_set_by_seconds_per_metre(params):
-    assert duration(4.0, params) == 4.0 * params.seconds_per_metre
 
 
 def test_min_jerk_clips():
     assert min_jerk(-1) == 0 and min_jerk(2) == 1 and min_jerk(0.5) == 0.5
+
+
+def test_short_leg_is_set_by_max_accel_and_long_leg_by_seconds_per_metre(params):
+    short, long = 0.2, 4.0
+    assert duration(short, params) > short * params.seconds_per_metre
+    assert np.isclose(5.7735 * short / duration(short, params) ** 2, params.max_accel, rtol=1e-3)
+    assert duration(long, params) == long * params.seconds_per_metre

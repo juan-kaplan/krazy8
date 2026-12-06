@@ -83,3 +83,13 @@ def test_no_drone_moves_backwards_to_join_the_line(mission, params, n):
     morph = (plan.label == "morph") & (np.arange(len(plan.t)) < inbound)
     along = plan.vel[:, morph] @ -window.normal * np.sign(plan.pos[0, 0] @ window.normal - window.center @ window.normal)
     assert along.min() > -1e-3
+
+
+def test_plan_is_smooth_and_only_stops_at_the_hold(mission, params):
+    plan, _, _ = build(mission, params, 3)
+    speed = np.linalg.norm(plan.vel, axis=2).max(axis=0)
+    hold = np.nonzero(plan.label == "hold")[0]
+    settled = 0.5 / params.plan_dt  # samples to leave the start and approach the hold
+    between = speed[int(settled):hold[0] - int(settled)]
+    assert between.min() > 0.05  # never at rest between assemble and the hold
+    assert np.abs(np.diff(plan.acc, axis=1)).max() < params.max_accel * 0.2  # no jumps in acceleration
