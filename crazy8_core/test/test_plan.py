@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -63,3 +65,11 @@ def test_rotated_window_is_crossed_along_its_normal(mission, params):
     assert check_plan(plan, window, params) == []
     crossing = plan.pos[:, plan.label == "cross"]
     assert np.allclose(crossing[..., 0], 0)  # the wall normal is y, so x stays on the window axis
+
+
+@pytest.mark.parametrize("approach", [0.0, 0.1, 0.3, 1.0])
+@pytest.mark.parametrize("window_radius", [0.30, 0.12])
+def test_plan_is_valid_for_any_approach_distance_and_window_size(mission, params, approach, window_radius):
+    p = replace(params, approach_distance=approach, window_radius=window_radius)
+    plan, _, _ = build(mission, p, 3)
+    assert check_plan(plan, mission[0], p) == []

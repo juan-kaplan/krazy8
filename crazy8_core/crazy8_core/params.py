@@ -53,7 +53,7 @@ class Params:
             raise ValueError("window_normal_axis must be 'x', 'y' or 'z'")
         if not p.formation_min <= p.formation_side <= p.formation_max:
             raise ValueError("formation_side must lie in [formation_min, formation_max]")
-        for name in ("plan_dt", "seconds_per_metre", "max_accel", "max_speed"):
+        for name in ("plan_dt", "seconds_per_metre", "max_accel", "max_speed", "break_radius"):
             if getattr(p, name) <= 0:
                 raise ValueError(f"{name} must be positive")
         return p

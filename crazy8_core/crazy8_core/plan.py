@@ -7,8 +7,9 @@ and disassemble), with the minimum-jerk timing of profile.py, so the plan is sta
 
 The bracket is only there when the group centre starts and ends on different sides of the wall: it goes to an
 approach point on the window axis, straight through the window centre to an exit point on the other side, and on.
-The line is formed at the approach point, `approach_distance` from the wall plane (the group centre; the lead drone is
-`line_spacing` ahead of it), and from there on every drone is on the window axis. Whether that is safe for the wall slab is the checks' job. Without a crossing the bracket is a single `formation` leg.
+The line is formed at the approach point, `approach_distance` from the wall plane (the group centre; the lead drone
+is `line_spacing` ahead of it), and from there on every drone is on the window axis. The morph itself is a short leg
+on the axis before it, so the plan is valid for any approach distance. Without a crossing the bracket is a single `formation` leg.
 
 Velocity and acceleration are np.gradient of the sampled positions (np.gradient is central, so the plan is
 self-consistent at its own sample rate, which is what the checks and the follower see).
@@ -108,14 +109,28 @@ def _group_leg(c0, c1, tri, line, mode, p):
 
 
 def _route(c0, c1, tri, window, p):
-    """Legs taking the group centre from c0 to c1, through the window if they are on different sides."""
+    """Legs taking the group centre from c0 to c1, through the window if they are on different sides.
+
+    The group first goes to a point on the window axis out of the wall slab, then runs along the axis: the morph
+    happens there (the last break_radius metres into the approach point, the first ones out of the exit point), so
+    the drones are at most a triangle's radius off the axis whatever the direction the group came from.
+    """
     s0 = side(c0, window)
     if s0 == side(c1, window):
         return [_group_leg(c0, c1, tri, tri, None, p)]
     line = line_offsets(tri, -s0 * horizontal_normal(window), p)
+    reach = max(np.linalg.norm(line, axis=1).max(), np.linalg.norm(tri, axis=1).max())
+    clear = p.wall_thickness / 2 + p.wall_clearance + reach  # centre distance at which the whole group is out of the slab
     a = p.approach_distance  # centre distance to the wall plane where the line is formed
-    near = window.center + s0 * a * window.normal
-    far = window.center - s0 * a * window.normal
-    return [_group_leg(c0, near, tri, line, "in", p),
+    if np.linalg.norm(tri, axis=1).max() > p.window_radius - p.drone_radius:
+        a = max(a, clear)  # the triangle does not fit through the window, so the line must be formed before the slab
+    def on_axis(distance):  # point on the window axis, `distance` from the wall plane, on side s0 (-s0: other side)
+        return window.center + distance * window.normal
+    near, far = on_axis(s0 * a), on_axis(-s0 * a)
+    d = max(a + p.break_radius, clear)  # the diagonal part of the way ends outside the slab, on the axis
+    before, after = on_axis(s0 * d), on_axis(-s0 * d)
+    return [_group_leg(c0, before, tri, tri, None, p),
+            _group_leg(before, near, tri, line, "in", p),
             _group_leg(near, far, line, line, "cross", p),
-            _group_leg(far, c1, tri, line, "out", p)]
+            _group_leg(far, after, tri, line, "out", p),
+            _group_leg(after, c1, tri, tri, None, p)]
