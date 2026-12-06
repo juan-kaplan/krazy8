@@ -73,3 +73,13 @@ def test_plan_is_valid_for_any_approach_distance_and_window_size(mission, params
     p = replace(params, approach_distance=approach, window_radius=window_radius)
     plan, _, _ = build(mission, p, 3)
     assert check_plan(plan, mission[0], p) == []
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_no_drone_moves_backwards_to_join_the_line(mission, params, n):
+    plan, _, _ = build(mission, params, n)
+    window = mission[0]
+    inbound = np.nonzero(plan.label == "cross")[0][0]
+    morph = (plan.label == "morph") & (np.arange(len(plan.t)) < inbound)
+    along = plan.vel[:, morph] @ -window.normal * np.sign(plan.pos[0, 0] @ window.normal - window.center @ window.normal)
+    assert along.min() > -1e-3

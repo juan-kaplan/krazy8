@@ -1,15 +1,15 @@
 """The whole mission as sampled trajectories, one per drone.
 
-Frame: world, z up. Every leg is rest to rest and straight for the group centre (or for each drone, in assemble
-and disassemble), with the minimum-jerk timing of profile.py, so the plan is stationary between legs.
+Frame: world, z up. Every leg is rest to rest and straight for each drone, with the minimum-jerk timing of
+profile.py, so the plan is stationary between legs.
 
     assemble -> [formation -> morph -> cross -> morph -> formation] -> hold -> [same back] -> disassemble
 
-The bracket is only there when the group centre starts and ends on different sides of the wall: it goes to an
-approach point on the window axis, straight through the window centre to an exit point on the other side, and on.
-The line is formed at the approach point, `approach_distance` from the wall plane (the group centre; the lead drone
-is `line_spacing` ahead of it), and from there on every drone is on the window axis. The morph itself is a short leg
-on the axis before it, so the plan is valid for any approach distance. Without a crossing the bracket is a single `formation` leg.
+The bracket is only there when the group centre starts and ends on different sides of the wall: the group goes to
+a point on the window axis, runs along the axis while each drone flies straight to its place in the line (`morph`),
+crosses through the window centre as a line to the other side, and dissolves the line the same way. The line is
+formed at the approach point, `approach_distance` from the wall plane (the group centre; the lead drone is
+`line_spacing` ahead of it). Without a crossing the bracket is a single `formation` leg.
 
 Velocity and acceleration are np.gradient of the sampled positions (np.gradient is central, so the plan is
 self-consistent at its own sample rate, which is what the checks and the follower see).
@@ -23,7 +23,7 @@ from itertools import permutations
 
 import numpy as np
 
-from .formation import blend, line_offsets, slots
+from .formation import line_offsets, slots
 from .geometry import horizontal_normal, side
 from .profile import leg_progress
 
@@ -95,42 +95,29 @@ def _hold(slot_points, p):
     return np.repeat(slot_points[:, None, :], n + 1, axis=1), np.full(n + 1, "hold")
 
 
-def _group_leg(c0, c1, tri, line, mode, p):
-    """Group centre straight from c0 to c1; offsets blend from tri to line as `blend` says."""
-    length = np.linalg.norm(c1 - c0)
-
-    def build(s):
-        centre = (1 - s)[:, None] * c0 + s[:, None] * c1
-        w = blend(s * length, length, mode, p)
-        off = (1 - w)[None, :, None] * tri[:, None, :] + w[None, :, None] * line[:, None, :]
-        label = np.full(s.size, "cross") if mode == "cross" else np.where(w > 0, "morph", "formation")
-        return centre[None] + off, label
-    return _slowed(length, build, p)
-
-
 def _route(c0, c1, tri, window, p):
     """Legs taking the group centre from c0 to c1, through the window if they are on different sides.
 
-    The group first goes to a point on the window axis out of the wall slab, then runs along the axis: the morph
-    happens there (the last break_radius metres into the approach point, the first ones out of the exit point), so
-    the drones are at most a triangle's radius off the axis whatever the direction the group came from.
+    The group first goes to a point on the window axis out of the wall slab, then runs along the axis. There each
+    drone flies straight to its place in the line (`morph`), so the drones are at most a triangle's radius off the
+    axis whatever the direction the group came from. The run is at least as long as any drone's shift along the
+    axis, so no drone has to move backwards to join the line.
     """
     s0 = side(c0, window)
     if s0 == side(c1, window):
-        return [_group_leg(c0, c1, tri, tri, None, p)]
-    line = line_offsets(tri, -s0 * horizontal_normal(window), p)
+        return [_each_leg(c0 + tri, c1 + tri, "formation", p)]
+    d = -s0 * horizontal_normal(window)  # direction of travel through the window
+    line = line_offsets(tri, d, p)
     reach = max(np.linalg.norm(line, axis=1).max(), np.linalg.norm(tri, axis=1).max())
     clear = p.wall_thickness / 2 + p.wall_clearance + reach  # centre distance at which the whole group is out of the slab
     a = p.approach_distance  # centre distance to the wall plane where the line is formed
     if np.linalg.norm(tri, axis=1).max() > p.window_radius - p.drone_radius:
         a = max(a, clear)  # the triangle does not fit through the window, so the line must be formed before the slab
-    def on_axis(distance):  # point on the window axis, `distance` from the wall plane, on side s0 (-s0: other side)
-        return window.center + distance * window.normal
-    near, far = on_axis(s0 * a), on_axis(-s0 * a)
-    d = max(a + p.break_radius, clear)  # the diagonal part of the way ends outside the slab, on the axis
-    before, after = on_axis(s0 * d), on_axis(-s0 * d)
-    return [_group_leg(c0, before, tri, tri, None, p),
-            _group_leg(before, near, tri, line, "in", p),
-            _group_leg(near, far, line, line, "cross", p),
-            _group_leg(far, after, tri, line, "out", p),
-            _group_leg(after, c1, tri, tri, None, p)]
+    run = max(p.break_radius, np.abs((line - tri) @ d).max())  # length of the morph run along the axis
+    near, far = (window.center + x * window.normal for x in (s0 * a, -s0 * a))
+    before, after = (window.center + x * window.normal for x in (s0 * max(a + run, clear), -s0 * max(a + run, clear)))
+    return [_each_leg(c0 + tri, before + tri, "formation", p),
+            _each_leg(before + tri, near + line, "morph", p),
+            _each_leg(near + line, far + line, "cross", p),
+            _each_leg(far + line, after + tri, "morph", p),
+            _each_leg(after + tri, c1 + tri, "formation", p)]
