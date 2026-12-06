@@ -27,7 +27,7 @@ class Params:
     formation_max: float
     formation_yaw: float        # turns the formation about z
     line_spacing: float         # distance between neighbours in the line through the window
-    approach_distance: float    # the lead drone's distance to the wall plane when the line is formed
+    approach_distance: float    # the group centre's distance to the wall plane when the line is formed
     break_radius: float         # metres of a leg used to form or dissolve the line
     downwash_radius: float      # horizontal distance under which one drone must not be below another
     downwash_dz: float          # ... if it is more than this lower
