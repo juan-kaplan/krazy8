@@ -1,0 +1,8 @@
+# Used by tools/plot_plan.py: window pose, one origin per drone, goal of the group centre.
+window_center: [0.0, 0.0, 1.0]
+window_quat: [0.0, 0.0, 0.0, 1.0]   # x, y, z, w
+origins:
+  - [-1.2, -0.4, 0.0]
+  - [-1.2, 0.0, 0.0]
+  - [-1.2, 0.4, 0.0]
+goal: [1.2, 0.0, 1.0]
