@@ -1,28 +1,36 @@
-"""Commander: the only node that talks to the drones. It keeps each drone's mode and takes and lands them on
-Crazyswarm2's per-drone services. Modes: IDLE, HIGH_LEVEL, EMERGENCY (STREAMING comes with the follower).
+"""Commander: the only node that talks to the drones. It keeps each drone's mode and takes, streams to and lands them
+on Crazyswarm2's per-drone services and topics. Modes: IDLE, HIGH_LEVEL, STREAMING, EMERGENCY.
 
 Action /krazy8/set_mode (krazy8_msgs/SetMode): TAKEOFF (only if every drone is IDLE: takeoff to origin +
-takeoff_height, done when every drone has been within takeoff_tolerance of its hover point for settle_time) and LAND
-(done when every drone has been at z <= land_height + landed_margin for landed_time; the drones go IDLE).
+takeoff_height, done when every drone has been within takeoff_tolerance of its hover point for settle_time), STREAM
+(only if every drone is HIGH_LEVEL, setpoints arrived within setpoint_timeout and each first position is within
+takeoff_tolerance of its drone; done at once) and LAND (done when every drone has been at z <= land_height +
+landed_margin for landed_time; the drones go IDLE).
+Topic /krazy8/setpoints (krazy8_msgs/Setpoints) in: while STREAMING each one is forwarded to /<name>/cmd_full_state
+(crazyflie_interfaces/FullState); no setpoint for setpoint_timeout lands every drone and switches to EMERGENCY (reason
+setpoints_lost). Leaving STREAMING (LAND or EMERGENCY): stop forwarding, then land, then notify_setpoints_stop.
 Topic /krazy8/commander_state (krazy8_msgs/CommanderState, reliable, transient local): on every change and every
 1 / state_rate s.
-Topic /krazy8/mission_heartbeat (std_msgs/Empty) in: while flying (HIGH_LEVEL), no heartbeat for mission_timeout
-lands every drone and switches to EMERGENCY (reason mission_lost), which lasts until this node restarts.
+Topic /krazy8/mission_heartbeat (std_msgs/Empty) in: while flying (HIGH_LEVEL or STREAMING), no heartbeat for
+mission_timeout lands every drone and switches to EMERGENCY (reason mission_lost), which lasts until this node
+restarts.
 Topics in: pose_topics (geometry_msgs/PoseStamped, best effort) and origin_topics, one per drone in the order of
-drone_names. Services called: /<name>/takeoff and /<name>/land (crazyflie_interfaces).
+drone_names. Services called: /<name>/takeoff, /<name>/land and /<name>/notify_setpoints_stop (crazyflie_interfaces).
 Parameters: drone_names, pose_topics, origin_topics, takeoff_height, takeoff_duration, takeoff_tolerance,
 settle_time, takeoff_timeout, land_height, land_duration, landed_margin, landed_time, land_timeout, state_rate,
-mission_timeout. All times are in node (sim) time. The action runs in its own thread; a timer checks it.
+mission_timeout, setpoint_timeout, remain_valid_millisecs (of the notify service). All times are in node (sim) time.
+The action runs in its own thread; a timer checks it.
 """
 
 import threading
 
 import numpy as np
 import rclpy
-from crazyflie_interfaces.srv import Land, Takeoff
-from geometry_msgs.msg import PoseStamped
+from crazyflie_interfaces.msg import FullState
+from crazyflie_interfaces.srv import Land, NotifySetpointsStop, Takeoff
+from geometry_msgs.msg import Pose, PoseStamped
 from krazy8_msgs.action import SetMode
-from krazy8_msgs.msg import CommanderState
+from krazy8_msgs.msg import CommanderState, Setpoints
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.duration import Duration
@@ -35,7 +43,7 @@ from std_msgs.msg import Empty
 from .hold import held, held_since
 from .job import Job
 
-D, S, DA, SA = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.DOUBLE_ARRAY, Parameter.Type.STRING_ARRAY)
+D, I, SA = Parameter.Type.DOUBLE, Parameter.Type.INTEGER, Parameter.Type.STRING_ARRAY
 IDLE, HIGH_LEVEL, STREAMING, EMERGENCY = (CommanderState.IDLE, CommanderState.HIGH_LEVEL, CommanderState.STREAMING,
                                           CommanderState.EMERGENCY)
 
@@ -46,7 +54,8 @@ class CommanderNode(Node):
         params = [("drone_names", SA), ("pose_topics", SA), ("origin_topics", SA), ("takeoff_height", D),
                   ("takeoff_duration", D), ("takeoff_tolerance", D), ("settle_time", D),
                   ("takeoff_timeout", D), ("land_height", D), ("land_duration", D), ("landed_margin", D),
-                  ("landed_time", D), ("land_timeout", D), ("state_rate", D), ("mission_timeout", D)]
+                  ("landed_time", D), ("land_timeout", D), ("state_rate", D), ("mission_timeout", D),
+                  ("setpoint_timeout", D), ("remain_valid_millisecs", I)]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
@@ -56,6 +65,8 @@ class CommanderNode(Node):
         self.modes = {n: IDLE for n in self.names}
         self.reason = ""
         self.job = None
+        self.lock = threading.Lock()  # forwarding a setpoint vs leaving STREAMING
+        self.setpoints, self.setpoints_at = None, 0.0  # latest Setpoints and when it arrived
         self.latest = {}  # drone name -> latest pose, and (name, "origin") -> latest origin
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         for name, pose_topic, origin_topic in zip(self.names, self.p["pose_topics"], self.p["origin_topics"]):
@@ -65,8 +76,11 @@ class CommanderNode(Node):
         self.last_beat = self.now()
         self.create_subscription(Empty, "/krazy8/mission_heartbeat", lambda _: setattr(self, "last_beat", self.now()),
                                  10)
+        self.create_subscription(Setpoints, "/krazy8/setpoints", self.on_setpoints, 10)
+        self.full_state = {n: self.create_publisher(FullState, f"/{n}/cmd_full_state", 10) for n in self.names}
         self.takeoff = {n: self.create_client(Takeoff, f"/{n}/takeoff") for n in self.names}
         self.land = {n: self.create_client(Land, f"/{n}/land") for n in self.names}
+        self.notify = {n: self.create_client(NotifySetpointsStop, f"/{n}/notify_setpoints_stop") for n in self.names}
         self.state_pub = self.create_publisher(CommanderState, "/krazy8/commander_state", QoSProfile(
             depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.action = ActionServer(self, SetMode, "/krazy8/set_mode", self.execute,
@@ -100,6 +114,8 @@ class CommanderNode(Node):
             job.finish(False, "emergency")
         elif job.mode == SetMode.Goal.TAKEOFF:
             self.start_takeoff(job)
+        elif job.mode == SetMode.Goal.STREAM:
+            self.start_stream(job)
         elif job.mode == SetMode.Goal.LAND:
             self.send_land()
         else:
@@ -123,15 +139,60 @@ class CommanderNode(Node):
                 seconds=self.p["takeoff_duration"]).to_msg()))
         self.set_modes(HIGH_LEVEL, "takeoff")
 
+    def start_stream(self, job):
+        sp = self.setpoints
+        if any(m != HIGH_LEVEL for m in self.modes.values()):
+            return job.finish(False, "stream needs every drone HIGH_LEVEL")
+        if sp is None or self.now() - self.setpoints_at > self.p["setpoint_timeout"] or not set(self.names) <= set(
+                sp.drone_names):
+            return job.finish(False, "no fresh setpoints for every drone")
+        for name in self.names:
+            first = self.setpoint_position(sp, list(sp.drone_names).index(name))
+            if name not in self.latest or np.linalg.norm(first - self.measured(name)) > self.p["takeoff_tolerance"]:
+                return job.finish(False, f"first setpoint of {name} is not where the drone is")
+        self.setpoints_at = self.now()  # the watchdog counts from here
+        self.set_modes(STREAMING, "stream")
+        job.finish(True)
+
+    @staticmethod
+    def setpoint_position(sp, i):
+        return np.array([sp.position[i].x, sp.position[i].y, sp.position[i].z])
+
+    def measured(self, name):
+        p = self.latest[name].pose.position
+        return np.array([p.x, p.y, p.z])
+
+    def on_setpoints(self, sp):
+        """Keep the latest; forward it to the drones while STREAMING."""
+        self.setpoints, self.setpoints_at = sp, self.now()
+        with self.lock:
+            if STREAMING not in self.modes.values():
+                return
+            for i, name in enumerate(sp.drone_names):
+                if name in self.full_state:
+                    msg = FullState(header=sp.header, pose=Pose(position=sp.position[i]))
+                    msg.twist.linear, msg.acc = sp.velocity[i], sp.acceleration[i]
+                    self.full_state[name].publish(msg)
+
     def send_land(self):
+        """Land every drone. Leaving STREAMING: stop forwarding setpoints, then the land command, then notify."""
+        with self.lock:
+            streaming = STREAMING in self.modes.values()
+            if streaming:
+                self.set_modes(HIGH_LEVEL, "streaming stopped")
         for client in self.land.values():
             client.call_async(Land.Request(height=self.p["land_height"], duration=Duration(
                 seconds=self.p["land_duration"]).to_msg()))
+        for client in self.notify.values() if streaming else []:
+            client.call_async(NotifySetpointsStop.Request(remain_valid_millisecs=self.p["remain_valid_millisecs"]))
 
     def on_timer(self):
         now = self.now()
-        if HIGH_LEVEL in self.modes.values() and now - self.last_beat > self.p["mission_timeout"]:
+        flying = HIGH_LEVEL in self.modes.values() or STREAMING in self.modes.values()
+        if flying and now - self.last_beat > self.p["mission_timeout"]:
             self.emergency("mission_lost")
+        elif STREAMING in self.modes.values() and now - self.setpoints_at > self.p["setpoint_timeout"]:
+            self.emergency("setpoints_lost")
         if self.job is not None and not self.job.done.is_set():
             self.check(self.job, now)
         self.publish_state()

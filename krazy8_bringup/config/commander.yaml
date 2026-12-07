@@ -12,3 +12,5 @@ commander_node:
     landed_margin: 0.03      # landed means z <= land_height + this
     landed_time: 1.0         # landed this long: landing done
     land_timeout: 20.0
+    setpoint_timeout: 0.3    # STREAMING: no setpoint for this long lands everyone (setpoints_lost); also how old the first one may be
+    remain_valid_millisecs: 100   # notify_setpoints_stop: how long the drone keeps trusting the last setpoint
