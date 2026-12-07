@@ -3,12 +3,13 @@
 <package format="3">
   <name>krazy8_sim</name>
   <version>0.0.0</version>
-  <description>Sim-only nodes of the Crazyflie swarm mission (for now: the scenario publisher).</description>
+  <description>Sim-only nodes of the Crazyflie swarm mission (the scenario publisher and the pose publisher).</description>
   <maintainer email="jkaplan@udesa.edu.ar">juan-kaplan</maintainer>
   <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
   <depend>geometry_msgs</depend>
+  <depend>tf2_ros_py</depend>
 
   <export>
     <build_type>ament_python</build_type>

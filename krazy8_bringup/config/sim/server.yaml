@@ -1,0 +1,11 @@
+# The Crazyswarm2 sim server (crazyflie_sim), started by sim.launch.py. Times are sim seconds.
+/crazyflie_server:
+  ros__parameters:
+    sim:
+      backend: np
+      controller: mellinger
+      mellinger_mass: 0.0379   # kg; the sim plant needs this (stock 0.029 hovers 5 cm low), read by the sim patch
+      max_dt: 0.0005           # s of wall time per 0.0005 s sim step: the sim never runs faster than real time
+      visualizations:
+        rviz:                  # publishes the TF world -> each drone
+          enabled: true

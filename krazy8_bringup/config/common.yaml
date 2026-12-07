@@ -1,4 +1,4 @@
-# Topics and drones shared by the planner and the scenario nodes. The launch file keeps the first `level` drones.
+# Topics and drones shared by the nodes. The launch file keeps the first `level` drones.
 # The lab maps the topic names at flight time.
 /**:
   ros__parameters:
@@ -6,3 +6,4 @@
     window_topic: /window/pose
     origin_topics: [/cf1/origin, /cf2/origin, /cf3/origin]
     goal_topic: /goal/pose
+    pose_topics: [/cf1/pose, /cf2/pose, /cf3/pose]   # measured pose of each drone

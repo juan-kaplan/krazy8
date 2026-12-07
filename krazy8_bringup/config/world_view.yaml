@@ -1,0 +1,15 @@
+# What the world view node runs with. Colours are r, g, b (a: alpha) from 0 to 1; the room, wall and window values
+# come from planner.yaml.
+world_view_node:
+  ros__parameters:
+    frame_id: world
+    publish_rate: 5.0
+    room_color: [0.8, 0.8, 0.8, 1.0]       # r, g, b, a
+    wall_color: [0.3, 0.5, 0.9, 0.35]
+    window_color: [1.0, 0.8, 0.1, 1.0]
+    wall_segments: 24                      # sides of the window circle
+    line_width: 0.01                       # m
+    plan_labels: [assemble, formation, morph, cross, hold, disassemble]
+    plan_colors: [0.6, 0.6, 0.6,  0.2, 0.8, 0.2,  0.9, 0.6, 0.1,  0.8, 0.2, 0.2,  0.2, 0.4, 0.9,  0.6, 0.6, 0.6]   # r, g, b per label
+    drone_colors: [1.0, 0.2, 0.2,  0.2, 0.8, 0.2,  0.2, 0.4, 1.0]   # r, g, b per drone, in the order of drone_names
+    drone_alpha: 0.9

@@ -14,7 +14,8 @@ setup(
     zip_safe=True,
     maintainer='juan-kaplan',
     maintainer_email='jkaplan@udesa.edu.ar',
-    description='Sim-only nodes of the Crazyflie swarm mission (for now: the scenario publisher).',
+    description='Sim-only nodes of the Crazyflie swarm mission (the scenario publisher and the pose publisher).',
     license='Apache-2.0',
-    entry_points={'console_scripts': ['scenario_node = krazy8_sim.scenario_node:main']},
+    entry_points={'console_scripts': ['scenario_node = krazy8_sim.scenario_node:main',
+                                  'sim_pose_node = krazy8_sim.sim_pose_node:main']},
 )
