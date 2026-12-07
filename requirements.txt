@@ -1,0 +1,4 @@
+# For the workspace venv (made with system site packages): uv venv --system-site-packages .venv
+rowan
+numpy<2
+pytest<8

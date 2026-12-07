@@ -1,0 +1,96 @@
+diff --git a/crazyflie_sim/crazyflie_sim/crazyflie_server.py b/crazyflie_sim/crazyflie_sim/crazyflie_server.py
+index cb460e7..a0c9670 100755
+--- a/crazyflie_sim/crazyflie_sim/crazyflie_server.py
++++ b/crazyflie_sim/crazyflie_sim/crazyflie_server.py
+@@ -126,7 +126,8 @@ class CrazyflieServer(Node):
+                 name,
+                 initial_state.pos,
+                 controller_name,
+-                self.backend.time)
++                self.backend.time,
++                mellinger_mass=self._ros_parameters['sim'].get('mellinger_mass'))
+ 
+         for name, _ in self.cfs.items():
+             pub = self.create_publisher(
+@@ -326,7 +327,9 @@ class CrazyflieServer(Node):
+         return response
+ 
+     def _notify_setpoints_stop_callback(self, request, response, name='all'):
+-        self.get_logger().info(f'[{name}] Notify setpoint stop not yet implemented')
++        cfs = self.cfs if name == 'all' else {name: self.cfs[name]}
++        for _, cf in cfs.items():
++            cf.notifySetpointsStop(request.remain_valid_millisecs)
+         return response
+ 
+     def _upload_trajectory_callback(self, request, response, name='all'):
+diff --git a/crazyflie_sim/crazyflie_sim/crazyflie_sil.py b/crazyflie_sim/crazyflie_sim/crazyflie_sil.py
+index d082322..d1666da 100644
+--- a/crazyflie_sim/crazyflie_sim/crazyflie_sil.py
++++ b/crazyflie_sim/crazyflie_sim/crazyflie_sil.py
+@@ -38,7 +38,7 @@ class CrazyflieSIL:
+     MODE_LOW_POSITION = 3
+     MODE_LOW_VELOCITY = 4
+ 
+-    def __init__(self, name, initialPosition, controller_name, time_func):
++    def __init__(self, name, initialPosition, controller_name, time_func, mellinger_mass=None):
+         # Core.
+         self.name = name
+         self.groupMask = 0
+@@ -92,6 +92,8 @@ class CrazyflieSIL:
+         elif controller_name == 'mellinger':
+             self.mellinger_control = firm.controllerMellinger_t()
+             firm.controllerMellingerInit(self.mellinger_control)
++            if mellinger_mass is not None:
++                self.mellinger_control.mass = mellinger_mass
+             self.controller = firm.controllerMellinger
+         elif controller_name == 'brescianini':
+             firm.controllerBrescianiniInit()
+@@ -129,9 +131,18 @@ class CrazyflieSIL:
+ 
+     def goTo(self, goal, yaw, duration, relative=False, groupMask=0):
+         if self._isGroup(groupMask):
+-            if self.mode != CrazyflieSIL.MODE_HIGH_POLY:
+-                # We need to update to the latest firmware that has go_to_from.
+-                raise ValueError('goTo from low-level modes not yet supported.')
++            if self.mode != CrazyflieSIL.MODE_HIGH_POLY or firm.plan_is_stopped(self.planner):
++                # Like the firmware (crtp_commander_high_level.c go_to): when the planner is
++                # stopped (e.g. after streaming setpoints), plan from the last setpoint.
++                ev = firm.traj_eval_zero()
++                ev.pos = self.cmdHl_pos
++                ev.vel = self.cmdHl_vel
++                ev.yaw = self.cmdHl_yaw
++                self.mode = CrazyflieSIL.MODE_HIGH_POLY
++                firm.plan_go_to_from(
++                    self.planner, ev, relative, False, firm.mkvec(*goal), yaw, duration,
++                    self.time_func())
++                return
+             self.mode = CrazyflieSIL.MODE_HIGH_POLY
+             try:
+                 firm.plan_go_to(
+@@ -190,8 +201,14 @@ class CrazyflieSIL:
+     #     # simulate this behavior.
+     #     pass
+ 
++    def notifySetpointsStop(self, remainValidMillisecs=100):
++        # firmware: commanderRelaxPriority(); the high-level commander takes over again
++        if self.mode == CrazyflieSIL.MODE_LOW_FULLSTATE:
++            self.mode = CrazyflieSIL.MODE_HIGH_POLY
++
+     def cmdFullState(self, pos, vel, acc, yaw, omega):
+         self.mode = CrazyflieSIL.MODE_LOW_FULLSTATE
++        firm.plan_stop(self.planner)
+         self.setpoint.position.x = pos[0]
+         self.setpoint.position.y = pos[1]
+         self.setpoint.position.z = pos[2]
+@@ -311,6 +328,11 @@ class CrazyflieSIL:
+         if self.mode == CrazyflieSIL.MODE_IDLE:
+             return sim_data_types.Action([0, 0, 0, 0])
+ 
++        if self.mode == CrazyflieSIL.MODE_HIGH_POLY and firm.plan_is_stopped(self.planner):
++            # firmware: a stopped high-level planner returns the null setpoint = motors off
++            # (e.g. after a land finished)
++            return sim_data_types.Action([0, 0, 0, 0])
++
+         time_in_seconds = self.time_func()
+         # ticks is essentially the time in milliseconds as an integer
+         tick = int(time_in_seconds * 1000)
