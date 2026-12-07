@@ -1,0 +1,6 @@
+# What the mission node runs with. Times in s (sim time in the sim).
+mission_node:
+  ros__parameters:
+    heartbeat_rate: 2.0   # Hz
+    tick_rate: 5.0        # Hz: the state machine
+    hover_time: 3.0       # stands in for the flight until the follower exists

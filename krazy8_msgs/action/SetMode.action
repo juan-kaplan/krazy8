@@ -1,0 +1,9 @@
+# Ask the commander to change the mode of every drone. Succeeds when the drones got there, fails after a timeout or
+# an emergency.
+uint8 TAKEOFF=1    # all drones IDLE -> HIGH_LEVEL, hovering at origin + takeoff_height
+uint8 LAND=2       # every drone lands and goes IDLE
+uint8 mode
+---
+bool ok
+string message     # why it failed, or empty
+---

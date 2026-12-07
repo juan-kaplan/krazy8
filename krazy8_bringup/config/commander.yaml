@@ -1,0 +1,14 @@
+# What the commander node runs with. Times in s (sim time in the sim), lengths in m. takeoff_height comes from planner.yaml.
+commander_node:
+  ros__parameters:
+    state_rate: 10.0         # Hz: state topic, mission check and job checks
+    mission_timeout: 2.0     # no heartbeat for this long while flying: land everyone (heartbeat_rate is 2 Hz)
+    takeoff_duration: 2.0
+    takeoff_tolerance: 0.05  # a drone is at its hover point within this distance
+    settle_time: 1.0         # all drones at their hover point this long: takeoff done
+    takeoff_timeout: 20.0
+    land_height: 0.02        # the firmware cuts the motors when it gets here
+    land_duration: 2.0
+    landed_margin: 0.03      # landed means z <= land_height + this
+    landed_time: 1.0         # landed this long: landing done
+    land_timeout: 20.0

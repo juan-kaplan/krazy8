@@ -3,12 +3,15 @@
 <package format="3">
   <name>krazy8_control</name>
   <version>0.0.0</version>
-  <description>Flight nodes of the Crazyflie swarm mission (for now: the planner service).</description>
+  <description>Flight nodes of the Crazyflie swarm mission (planner, commander, mission, world view).</description>
   <maintainer email="jkaplan@udesa.edu.ar">juan-kaplan</maintainer>
   <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
   <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>crazyflie_interfaces</depend>
   <depend>krazy8_msgs</depend>
   <depend>krazy8_core</depend>
   <exec_depend>python3-numpy</exec_depend>
