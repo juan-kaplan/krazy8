@@ -1,0 +1,12 @@
+# Fly one segment of the plan. Succeeds when every drone has settled at the segment's end sample, fails on a timeout
+# or when the plan changes. Segments follow the plan's labels and must be asked in order.
+uint8 OUTBOUND=1   # from the first sample to the first hold sample
+uint8 HOLD=2       # the hold samples
+uint8 RETURN=3     # from the last hold sample to the end
+uint32 plan_id     # must be the plan the follower holds
+uint8 segment
+---
+bool ok
+string message     # why it failed, or empty
+---
+float32 progress   # 0 to 1 along the segment

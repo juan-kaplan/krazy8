@@ -33,24 +33,11 @@ from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
 from std_msgs.msg import Empty
 
 from .hold import held, held_since
+from .job import Job
 
 D, S, DA, SA = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.DOUBLE_ARRAY, Parameter.Type.STRING_ARRAY)
 IDLE, HIGH_LEVEL, STREAMING, EMERGENCY = (CommanderState.IDLE, CommanderState.HIGH_LEVEL, CommanderState.STREAMING,
                                           CommanderState.EMERGENCY)
-
-
-class Job:
-    """The running SetMode goal: what it waits for, since when it holds, and how it ended."""
-
-    def __init__(self, mode, start):
-        self.mode, self.start, self.since = mode, start, None
-        self.done = threading.Event()
-        self.ok, self.message = False, ""
-
-    def finish(self, ok, message=""):
-        if not self.done.is_set():
-            self.ok, self.message = ok, message
-            self.done.set()
 
 
 class CommanderNode(Node):

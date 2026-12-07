@@ -3,7 +3,7 @@
 <package format="3">
   <name>krazy8_control</name>
   <version>0.0.0</version>
-  <description>Flight nodes of the Crazyflie swarm mission (planner, commander, mission, world view).</description>
+  <description>Flight nodes of the Crazyflie swarm mission (planner, follower, commander, mission, world view).</description>
   <maintainer email="jkaplan@udesa.edu.ar">juan-kaplan</maintainer>
   <license>Apache-2.0</license>
 

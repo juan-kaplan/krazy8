@@ -1,0 +1,15 @@
+# What the follower node runs with. Times in s (sim time in the sim), lengths in m. Starting values, not tuned.
+follower_node:
+  ros__parameters:
+    frame_id: world          # frame of the streamed setpoints
+    hold_label: hold         # the plan's label for the hold at the goal
+    stream_rate: 50.0        # Hz: setpoints (the lab handout says a steady 50 Hz)
+    status_rate: 10.0        # Hz: follower status and action feedback
+    search_window: 0.5       # a drone's lag is looked for this far either side of the plan time
+    lag_start: 0.15          # the clock starts slowing down at this lag ...
+    lag_full: 0.6            # ... and runs at min_rate from this lag on
+    min_rate: 0.3            # slowest clock rate (1 is the plan's own speed)
+    rate_slew: 0.5           # the clock rate changes by at most this per second
+    arrive_tolerance: 0.05   # a drone is at the segment's end within this distance
+    arrive_time: 0.5         # all drones at the end this long: segment done
+    arrive_timeout: 10.0     # a segment fails this long after its nominal duration
