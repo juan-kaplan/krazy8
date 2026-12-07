@@ -123,7 +123,8 @@ class CommanderNode(Node):
         while not job.done.wait(1.0) and rclpy.ok():  # wake up to notice a shutdown
             pass
         job.finish(False, "shutdown")  # no effect if the goal already ended
-        (goal_handle.succeed if job.ok else goal_handle.abort)()
+        if rclpy.ok():  # after Ctrl-C the goal cannot be reported
+            (goal_handle.succeed if job.ok else goal_handle.abort)()
         return SetMode.Result(ok=job.ok, message=job.message)
 
     def start_takeoff(self, job):
@@ -243,8 +244,7 @@ def main():
         if rclpy.ok():
             raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
     finally:
-        if rclpy.ok():
-            rclpy.shutdown()
+        rclpy.try_shutdown()  # Ctrl-C may have shut the context down in another thread already
 
 
 if __name__ == "__main__":

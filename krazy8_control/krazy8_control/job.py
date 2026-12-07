@@ -8,6 +8,7 @@ class Job:
 
     def __init__(self, mode, start):
         self.mode, self.start, self.since = mode, start, None
+        self.handle = None  # the goal handle, for feedback
         self.done = threading.Event()
         self.ok, self.message = False, ""
 

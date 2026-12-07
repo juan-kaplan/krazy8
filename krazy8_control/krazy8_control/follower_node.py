@@ -8,10 +8,10 @@ at plan time tau. Between Follow goals tau does not move and the velocity and ac
 are held at rest at the end of the last segment (the plan is at rest there).
 Topic /krazy8/follower_status (krazy8_msgs/FollowerStatus, reliable, transient local): on a new plan and every
 1 / status_rate s.
-Action /krazy8/follow (krazy8_msgs/Follow): OUTBOUND (up to the first hold sample), HOLD (the hold samples) and
-RETURN (the rest), asked in that order for the plan it holds. A goal moves tau from the segment's first sample to its
-last at the clock rate s, and succeeds when every drone has been within arrive_tolerance of the last sample for
-arrive_time. It fails after the segment's nominal duration + arrive_timeout, or if the plan changes.
+Action /krazy8/follow (krazy8_msgs/Follow, feedback every 1 / status_rate s): OUTBOUND (up to the first hold sample),
+HOLD (the hold samples) and RETURN (the rest), asked in that order for the plan it holds. A goal moves tau from the
+segment's first sample to its last at the clock rate s, and succeeds when every drone has been within
+arrive_tolerance of the last sample for arrive_time. It fails after the segment's nominal duration + arrive_timeout, or if the plan changes.
 Clock: one tau for all drones. A drone's lag is tau minus the plan time of the sample nearest to its measured
 position, searched search_window s around tau. s falls from 1 at lag_start to min_rate at lag_full (the largest lag),
 changes by at most rate_slew per second, and the streamed velocity and acceleration are scaled to match (follow.py).
@@ -123,10 +123,12 @@ class FollowerNode(Node):
         """Start moving tau, wait for the stream timer to finish the goal, report."""
         self.rate = 1.0
         self.job = job = Job(goal_handle.request.segment, self.now())
-        while not job.done.wait(1.0 / self.p["status_rate"]) and rclpy.ok():  # also wakes up to notice a shutdown
-            goal_handle.publish_feedback(Follow.Feedback(progress=self.progress()))
+        job.handle = goal_handle
+        while not job.done.wait(1.0) and rclpy.ok():  # wake up to notice a shutdown
+            pass
         job.finish(False, "shutdown")  # no effect if the goal already ended
-        (goal_handle.succeed if job.ok else goal_handle.abort)()
+        if rclpy.ok():  # after Ctrl-C the goal cannot be reported
+            (goal_handle.succeed if job.ok else goal_handle.abort)()
         return Follow.Result(ok=job.ok, message=job.message)
 
     def progress(self):
@@ -176,7 +178,10 @@ class FollowerNode(Node):
             job.finish(False, "timeout")
 
     def publish_status(self):
+        """Status and, while a goal runs, its feedback."""
         moving = self.following()
+        if moving and self.job.handle is not None:
+            self.job.handle.publish_feedback(Follow.Feedback(progress=self.progress()))
         state = FollowerStatus.WAITING if self.plan is None else FollowerStatus.FOLLOWING if moving else FollowerStatus.READY
         self.status_pub.publish(FollowerStatus(
             plan_id=self.plan_id, state=state, segment=self.job.mode if moving else 0, progress=self.progress(),
@@ -195,8 +200,7 @@ def main():
         if rclpy.ok():
             raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
     finally:
-        if rclpy.ok():
-            rclpy.shutdown()
+        rclpy.try_shutdown()  # Ctrl-C may have shut the context down in another thread already
 
 
 if __name__ == "__main__":
