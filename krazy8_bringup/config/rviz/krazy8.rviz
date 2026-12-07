@@ -32,14 +32,17 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 8.0
+      Distance: 7.0
       Focal Point:
         X: 0
         Y: 0
         Z: 0.8
-      Pitch: 0.6
-      Yaw: 5.2
+      Pitch: 0.5
+      Yaw: 3.9
     Saved: ~
 Window Geometry:
   Displays:
     collapsed: true
+  Height: 800
+  Width: 1100
+  Hide Left Dock: true

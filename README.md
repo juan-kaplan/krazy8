@@ -35,8 +35,10 @@ A plan that breaks any rule is rejected with a readable reason and nothing is pu
 | Plot and GIF tools | Work. |
 | Planner node (`/krazy8/make_plan`, `/krazy8/plan`) | Works, run with the scenario node. |
 | Scenario node (window, origins and goal as poses) | Works. |
-| Simulated flight | Not built yet. |
-| Commander (takeoff, land, emergency land) | Not built yet. |
+| Simulated takeoff and landing | Works: `sim.launch.py` flies 1 to 3 drones in Crazyswarm2's sim (hover about 2 mm off the target). |
+| Commander (takeoff, land, mission-lost landing) | Works. Streaming and fault checks come with the follower and safety. |
+| Minimal mission (plan check, takeoff, hover 3 s, land) | Works. It does not fly the plan yet. |
+| World view in RViz (room, wall, window, plan, drones) | Works. |
 | Trajectory follower | Not built yet. |
 | Safety monitor | Not built yet. |
 | Real flight | Not built yet. |
@@ -49,15 +51,34 @@ A plan that breaks any rule is rejected with a readable reason and nothing is pu
 
 ## Quick start
 
-Clone into the `src/` folder of a colcon workspace, then build from the workspace root:
+Clone into the `src/` folder of a colcon workspace and get the dependencies (Crazyswarm2, motion capture tracking and
+the Crazyflie firmware, pinned in `deps.repos`):
 
 ```bash
 mkdir -p ~/krazy8_ws/src && cd ~/krazy8_ws/src
 git clone <repo-url> krazy8
 cd ~/krazy8_ws
-source /opt/ros/humble/setup.bash
-colcon build --packages-up-to krazy8_bringup
-source install/setup.bash
+vcs import --recursive src/deps < src/krazy8/deps.repos
+```
+
+The sim needs a Python environment with system site packages (it has `rowan`; the firmware bindings need `swig`),
+the sim patch and the firmware bindings:
+
+```bash
+uv venv --system-site-packages .venv
+uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
+src/krazy8/scripts/apply_sim_patch.sh
+touch src/deps/crazyflie-firmware/COLCON_IGNORE   # the firmware is not a ROS package
+(source .venv/bin/activate && cd src/deps/crazyflie-firmware && make bindings_python)
+```
+
+Then, from the workspace root in a fresh shell, load the environment and build. `scripts/env.sh` sources ROS Humble,
+the venv, the firmware bindings and `install/` (once it exists), and leaves `ROS_DOMAIN_ID` to you:
+
+```bash
+source src/krazy8/scripts/env.sh
+python -m colcon build --packages-up-to krazy8_bringup crazyflie crazyflie_sim
+source src/krazy8/scripts/env.sh
 ```
 
 Run the tests:
@@ -65,6 +86,14 @@ Run the tests:
 ```bash
 cd src/krazy8
 PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup
+```
+
+Fly the mission in the sim (level = number of drones; add `rviz:=false` to run without the window). The mission
+checks the plan, takes off, hovers 3 s and lands; it logs every state change. The sim runs slower than real time, so
+a flight takes a minute or two. Ctrl-C stops everything:
+
+```bash
+ros2 launch krazy8_bringup sim.launch.py level:=3 scenario:=cross
 ```
 
 Plot a plan for 3 drones (writes `plan_3d.png` and `plan_time.png` to `/tmp/krazy8_plots` and prints the rule checks):
@@ -103,31 +132,47 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 | Package | What it is |
 | --- | --- |
 | [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
-| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message and the `Plan` service that asks for it. |
-| [`krazy8_control`](krazy8_control) | Flight nodes. For now the planner: answers the `Plan` service and publishes the plan. |
-| [`krazy8_sim`](krazy8_sim) | Sim-only nodes. For now the scenario: publishes the window, origins and goal as poses. |
+| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` action and the `CommanderState` message. |
+| [`krazy8_control`](krazy8_control) | Flight nodes: planner, commander, mission and world view. |
+| [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window, origins and goal as poses) and the pose publisher (TF to `PoseStamped`). |
 | [`krazy8_bringup`](krazy8_bringup) | Launch files and the configs the nodes run with. |
 
 ## Configuration
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
-  `planner.yaml` (every number the planner uses) and `scenarios/` (window pose, origins and goal).
+  `planner.yaml` (every number the planner uses), `scenarios/` (window pose, origins and goal), one file per other node
+  (`commander.yaml`, `mission.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
+  `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
   hard-coded in the nodes.
 - Pick the number of drones with `level:=1|2|3` and the scenario with `scenario:=cross|same_side` (a file name in
   `config/scenarios/`; add your own there).
+- The patch for Crazyswarm2's sim (`patches/crazyswarm2-sim.patch`) fixes its hover offset (Mellinger mass from
+  `sim.mellinger_mass` in `server.yaml`), makes its mode switching and landing like the real firmware's, and stops
+  the quiet-shutdown traceback.
 - [`krazy8_core/config/example.yaml`](krazy8_core/config/example.yaml) holds the same values as `planner.yaml`, as a
   fixture for the core's tests and plot tools: change both together.
 
 ## Layout
 
-What exists today:
+What exists today (the mission is the top-level state machine and never talks to the drones; the commander is the
+only node that does):
 
 ```mermaid
 flowchart LR
-    S[scenario_node] -->|/window/pose| P[planner_node]
-    S -->|/goal/pose| P
-    S -->|/cfN/origin| P
-    C([client]) -->|"service /krazy8/make_plan"| P
-    P -->|"/krazy8/plan (latched)"| O([future follower])
+    SC[scenario_node] -->|"/window/pose, /goal/pose, /cfN/origin"| P[planner_node]
+    SIM[crazyflie_sim server] -->|TF world to cfN| SP[sim_pose_node]
+    SP -->|/cfN/pose| CMD[commander_node]
+    SP -->|/cfN/pose| M[mission_node]
+    SP -->|/cfN/pose| WV[world_view_node]
+    SC -->|/cfN/origin| CMD
+    SC -->|/window/pose| WV
+    M -->|"service /krazy8/make_plan"| P
+    P -->|"/krazy8/plan (latched)"| WV
+    M -->|"action /krazy8/set_mode"| CMD
+    M -->|/krazy8/mission_heartbeat| CMD
+    CMD -->|"/krazy8/commander_state (latched)"| M
+    CMD -->|"services /cfN/takeoff, /cfN/land"| SIM
+    WV -->|/krazy8/world_markers| RV[RViz]
+    P -.->|"/krazy8/plan (later)"| F([future follower])
 ```
