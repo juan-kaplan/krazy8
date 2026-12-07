@@ -30,9 +30,10 @@ D, SA = Parameter.Type.DOUBLE, Parameter.Type.STRING_ARRAY
 class MissionNode(Node):
     def __init__(self):
         super().__init__("mission_node")
-        for name, type_ in [("pose_topics", SA), ("heartbeat_rate", D), ("tick_rate", D), ("hover_time", D)]:
+        params = [("pose_topics", SA), ("heartbeat_rate", D), ("tick_rate", D), ("hover_time", D)]
+        for name, type_ in params:
             self.declare_parameter(name, type_)
-        self.p = {p: self.get_parameter(p).value for p in self._parameters}
+        self.p = {name: self.get_parameter(name).value for name, _ in params}
         self.state = "IDLE"
         self.busy = False  # a request is out, wait for its answer
         self.hover_start = None

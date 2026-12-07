@@ -56,12 +56,13 @@ class Job:
 class CommanderNode(Node):
     def __init__(self):
         super().__init__("commander_node")
-        for name, type_ in [("drone_names", SA), ("pose_topics", SA), ("origin_topics", SA), ("takeoff_height", D),
-                            ("takeoff_duration", D), ("takeoff_tolerance", D), ("settle_time", D),
-                            ("takeoff_timeout", D), ("land_height", D), ("land_duration", D), ("landed_margin", D),
-                            ("landed_time", D), ("land_timeout", D), ("state_rate", D), ("mission_timeout", D)]:
+        params = [("drone_names", SA), ("pose_topics", SA), ("origin_topics", SA), ("takeoff_height", D),
+                  ("takeoff_duration", D), ("takeoff_tolerance", D), ("settle_time", D),
+                  ("takeoff_timeout", D), ("land_height", D), ("land_duration", D), ("landed_margin", D),
+                  ("landed_time", D), ("land_timeout", D), ("state_rate", D), ("mission_timeout", D)]
+        for name, type_ in params:
             self.declare_parameter(name, type_)
-        self.p = {p: self.get_parameter(p).value for p in self._parameters}
+        self.p = {name: self.get_parameter(name).value for name, _ in params}
         self.names = self.p["drone_names"]
         if len(self.p["pose_topics"]) != len(self.names) or len(self.p["origin_topics"]) != len(self.names):
             raise ValueError("pose_topics and origin_topics need one topic per drone")

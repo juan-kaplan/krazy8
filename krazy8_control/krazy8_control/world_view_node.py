@@ -50,14 +50,15 @@ def wall_triangles(u0, u1, v0, v1, radius, segments):
 class WorldViewNode(Node):
     def __init__(self):
         super().__init__("world_view_node")
-        for name, type_ in [("drone_names", SA), ("pose_topics", SA), ("window_topic", S), ("room_min", DA),
-                            ("room_max", DA), ("wall_thickness", D), ("window_radius", D), ("drone_radius", D),
-                            ("window_normal_axis", S), ("min_normal_horizontal", D), ("frame_id", S),
-                            ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
-                            ("wall_segments", I), ("line_width", D), ("plan_labels", SA), ("plan_colors", DA),
-                            ("drone_colors", DA), ("drone_alpha", D)]:
+        params = [("drone_names", SA), ("pose_topics", SA), ("window_topic", S), ("room_min", DA),
+                  ("room_max", DA), ("wall_thickness", D), ("window_radius", D), ("drone_radius", D),
+                  ("window_normal_axis", S), ("min_normal_horizontal", D), ("frame_id", S),
+                  ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
+                  ("wall_segments", I), ("line_width", D), ("plan_labels", SA), ("plan_colors", DA),
+                  ("drone_colors", DA), ("drone_alpha", D)]
+        for name, type_ in params:
             self.declare_parameter(name, type_)
-        self.p = {p: self.get_parameter(p).value for p in self._parameters}
+        self.p = {name: self.get_parameter(name).value for name, _ in params}
         n = len(self.p["drone_names"])
         if len(self.p["pose_topics"]) != n or len(self.p["drone_colors"]) < 3 * n:
             raise ValueError("pose_topics needs one topic per drone and drone_colors 3 values per drone")
