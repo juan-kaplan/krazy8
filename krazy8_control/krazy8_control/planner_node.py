@@ -21,6 +21,7 @@ from krazy8_core.plan import make_plan
 from krazy8_msgs.msg import Trajectory
 from krazy8_msgs.srv import Plan
 from geometry_msgs.msg import PoseStamped
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
@@ -44,8 +45,10 @@ class PlannerNode(Node):
         self.names = self.get_parameter_or_declare("drone_names", Parameter.Type.STRING_ARRAY)
         self.topics = {"window": self.get_parameter_or_declare("window_topic", Parameter.Type.STRING),
                        "goal": self.get_parameter_or_declare("goal_topic", Parameter.Type.STRING)}
-        for name, topic in zip(self.names, self.get_parameter_or_declare("origin_topics", Parameter.Type.STRING_ARRAY)):
-            self.topics[name] = topic
+        origin_topics = self.get_parameter_or_declare("origin_topics", Parameter.Type.STRING_ARRAY)
+        if len(origin_topics) != len(self.names):
+            raise ValueError("origin_topics needs one topic per drone")
+        self.topics.update(zip(self.names, origin_topics))
 
         latched = self.get_parameter_or_declare("inputs_latched", Parameter.Type.BOOL)
         qos = QoSProfile(depth=1,
@@ -100,7 +103,16 @@ class PlannerNode(Node):
 
 def main():
     rclpy.init()
-    rclpy.spin(PlannerNode())
+    try:
+        rclpy.spin(PlannerNode())
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass  # Ctrl-C: leave quietly
+    except Exception:
+        if rclpy.ok():
+            raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
+    finally:
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

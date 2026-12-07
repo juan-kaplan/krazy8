@@ -9,6 +9,7 @@ drone_names are ignored), goal (x, y, z).
 
 import rclpy
 from geometry_msgs.msg import PoseStamped
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 
@@ -49,7 +50,16 @@ class ScenarioNode(Node):
 
 def main():
     rclpy.init()
-    rclpy.spin(ScenarioNode())
+    try:
+        rclpy.spin(ScenarioNode())
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass  # Ctrl-C: leave quietly
+    except Exception:
+        if rclpy.ok():
+            raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
+    finally:
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":
