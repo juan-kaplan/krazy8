@@ -56,7 +56,7 @@ the Crazyflie firmware, pinned in `deps.repos`):
 
 ```bash
 mkdir -p ~/krazy8_ws/src && cd ~/krazy8_ws/src
-git clone <repo-url> krazy8
+git clone https://github.com/juan-kaplan/krazy8.git
 cd ~/krazy8_ws
 vcs import --recursive src/deps < src/krazy8/deps.repos
 ```
