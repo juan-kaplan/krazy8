@@ -36,10 +36,10 @@ A plan that breaks any rule is rejected with a readable reason and nothing is pu
 | Planner node (`/krazy8/make_plan`, `/krazy8/plan`) | Works, run with the scenario node. |
 | Scenario node (window, origins and goal as poses) | Works. |
 | Simulated takeoff and landing | Works: `sim.launch.py` flies 1 to 3 drones in Crazyswarm2's sim (hover about 2 mm off the target). |
-| Commander (takeoff, land, mission-lost landing) | Works. Streaming and fault checks come with the follower and safety. |
-| Minimal mission (plan check, takeoff, hover 3 s, land) | Works. It does not fly the plan yet. |
+| Commander (takeoff, streaming, land, mission-lost and setpoints-lost landing) | Works. The safety checks come with the safety monitor. |
+| Mission (plan check, takeoff, replan from the hover points, outbound, hold, return, land) | Works in the sim for 1 to 3 drones. |
 | World view in RViz (room, wall, window, plan, drones) | Works. |
-| Trajectory follower | Not built yet. |
+| Trajectory follower (50 Hz full-state setpoints, shared clock that slows for a lagging drone) | Works in the sim. |
 | Safety monitor | Not built yet. |
 | Real flight | Not built yet. |
 
@@ -89,8 +89,9 @@ PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringu
 ```
 
 Fly the mission in the sim (level = number of drones; add `rviz:=false` to run without the window). The mission
-checks the plan, takes off, hovers 3 s and lands; it logs every state change. The sim runs slower than real time, so
-a flight takes a minute or two. Ctrl-C stops everything:
+checks the plan, takes off, plans again from where the drones hover, flies out through the window, holds 2 s, flies
+back and lands; it logs every state change. The sim runs slower than real time, so a flight takes a few minutes.
+Ctrl-C stops everything:
 
 ```bash
 ros2 launch krazy8_bringup sim.launch.py level:=3 scenario:=cross
@@ -132,8 +133,8 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 | Package | What it is |
 | --- | --- |
 | [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
-| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` action and the `CommanderState` message. |
-| [`krazy8_control`](krazy8_control) | Flight nodes: planner, commander, mission and world view. |
+| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus` and `CommanderState` messages. |
+| [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission and world view. |
 | [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window, origins and goal as poses) and the pose publisher (TF to `PoseStamped`). |
 | [`krazy8_bringup`](krazy8_bringup) | Launch files and the configs the nodes run with. |
 
@@ -141,7 +142,7 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
   `planner.yaml` (every number the planner uses), `scenarios/` (window pose, origins and goal), one file per other node
-  (`commander.yaml`, `mission.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
+  (`commander.yaml`, `follower.yaml`, `mission.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
   `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
   hard-coded in the nodes.
@@ -156,7 +157,7 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 ## Layout
 
 What exists today (the mission is the top-level state machine and never talks to the drones; the commander is the
-only node that does):
+only node that does, and it forwards the follower's setpoints only while the drones are STREAMING):
 
 ```mermaid
 flowchart LR
@@ -169,10 +170,15 @@ flowchart LR
     SC -->|/window/pose| WV
     M -->|"service /krazy8/make_plan"| P
     P -->|"/krazy8/plan (latched)"| WV
+    P -->|"/krazy8/plan (latched)"| F
     M -->|"action /krazy8/set_mode"| CMD
+    M -->|"action /krazy8/follow"| F[follower_node]
+    F -->|"/krazy8/follower_status (latched)"| M
+    SP -->|/cfN/pose| F
+    F -->|/krazy8/setpoints| CMD
     M -->|/krazy8/mission_heartbeat| CMD
     CMD -->|"/krazy8/commander_state (latched)"| M
-    CMD -->|"services /cfN/takeoff, /cfN/land"| SIM
+    CMD -->|"services /cfN/takeoff, /cfN/land, /cfN/notify_setpoints_stop"| SIM
+    CMD -->|"/cfN/cmd_full_state (while STREAMING)"| SIM
     WV -->|/krazy8/world_markers| RV[RViz]
-    P -.->|"/krazy8/plan (later)"| F([future follower])
 ```
