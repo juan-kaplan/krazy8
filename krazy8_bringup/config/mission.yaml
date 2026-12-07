@@ -3,4 +3,4 @@ mission_node:
   ros__parameters:
     heartbeat_rate: 2.0   # Hz
     tick_rate: 5.0        # Hz: the state machine
-    hover_time: 3.0       # stands in for the flight until the follower exists
+    ready_timeout: 10.0   # STREAM waits this long for the follower to hold the new plan

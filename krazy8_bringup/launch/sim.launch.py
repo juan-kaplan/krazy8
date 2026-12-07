@@ -1,5 +1,5 @@
-"""The whole sim flight: Crazyswarm2's sim server, the scenario, the planner, the pose publisher, the commander, the
-mission and the world view for the first `level` drones, and RViz.
+"""The whole sim flight: Crazyswarm2's sim server, the scenario, the planner, the pose publisher, the follower, the
+commander, the mission and the world view for the first `level` drones, and RViz.
 Arguments: level:=1|2|3, scenario:=cross|same_side, rviz:=true|false."""
 
 from pathlib import Path
@@ -47,6 +47,7 @@ def nodes(context):
         Node(package="krazy8_sim", executable="sim_pose_node", parameters=own("sim_pose.yaml")),
         Node(package="krazy8_control", executable="planner_node",
              parameters=[str(config / "common.yaml"), str(config / "planner.yaml"), first, SIM_TIME]),
+        Node(package="krazy8_control", executable="follower_node", output="screen", parameters=own("follower.yaml")),
         Node(package="krazy8_control", executable="commander_node", output="screen",
              parameters=own("commander.yaml") + [{"takeoff_height": planner["takeoff_height"]}]),
         Node(package="krazy8_control", executable="mission_node", output="screen", parameters=own("mission.yaml")),
