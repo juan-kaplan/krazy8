@@ -66,6 +66,7 @@ class WorldViewNode(Node):
             raise ValueError("wall_segments must be a multiple of 4")
         self.latest = {}  # topic -> latest PoseStamped
         self.plan = None
+        self.plan_lines = 0  # plan markers drawn last time, so a shorter plan can delete the extra ones
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         for topic in [self.p["window_topic"]] + list(self.p["pose_topics"]):
             self.create_subscription(PoseStamped, topic, lambda msg, topic=topic: self.latest.update({topic: msg}),
@@ -144,6 +145,9 @@ class WorldViewNode(Node):
                 m = self.marker(100 + len(markers), Marker.LINE_STRIP, color, (self.p["line_width"], 0.0, 0.0))
                 m.points = points(path[run[0]:run[-1] + 2])  # one more sample, so neighbouring runs touch
                 markers.append(m)
+        drawn = len(markers)
+        markers += [Marker(ns="krazy8", id=100 + k, action=Marker.DELETE) for k in range(drawn, self.plan_lines)]
+        self.plan_lines = drawn
         return markers
 
 
