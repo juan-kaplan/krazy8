@@ -8,11 +8,12 @@ Topic /krazy8/world_markers (visualization_msgs/MarkerArray), every 1 / publish_
 the room's projection on the wall plane (not clipped to the room when the wall is rotated).
 Parameters: drone_names, pose_topics, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
 window_normal_axis, min_normal_horizontal (the planner's values), frame_id, publish_rate, room_color, wall_color,
-window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position, emergency_text_height (m), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
+window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position, emergency_text_height (m), emergency_text_width (characters per line), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
 (r, g, b per drone), drone_alpha.
 """
 
 import itertools
+import textwrap
 
 import numpy as np
 import rclpy
@@ -58,7 +59,7 @@ class WorldViewNode(Node):
                   ("room_max", DA), ("wall_thickness", D), ("window_radius", D), ("drone_radius", D),
                   ("window_normal_axis", S), ("min_normal_horizontal", D), ("frame_id", S),
                   ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
-                  ("emergency_color", DA), ("emergency_text_position", DA), ("emergency_text_height", D),
+                  ("emergency_color", DA), ("emergency_text_position", DA), ("emergency_text_height", D), ("emergency_text_width", I),
                   ("wall_segments", I), ("line_width", D), ("plan_labels", SA), ("plan_colors", DA),
                   ("drone_colors", DA), ("drone_alpha", D)]
         for name, type_ in params:
@@ -124,7 +125,7 @@ class WorldViewNode(Node):
         m = self.marker(EMERGENCY_TEXT_ID, Marker.TEXT_VIEW_FACING, self.p["emergency_color"],
                         (0.0, 0.0, self.p["emergency_text_height"]))
         m.pose.position.x, m.pose.position.y, m.pose.position.z = self.p["emergency_text_position"]
-        m.text = f"EMERGENCY: {self.reason}"
+        m.text = "\n".join(textwrap.wrap(f"EMERGENCY: {self.reason}", self.p["emergency_text_width"]))  # RViz does not wrap
         return m
 
     def wall_markers(self, pose, room_corners):
