@@ -71,7 +71,9 @@ def _fly(start, knots, p):
     """Positions (N, M, 3) and labels (M,) from `start` through the knots [(points (N, 3), label of the leg)].
 
     Legs overlap, so speeds add up and the duration rule (which only knows one leg) is not enough: the flight is
-    measured and its times stretched (speed ~ 1/T, acceleration ~ 1/T^2) until the limits hold.
+    measured and its times stretched (speed ~ 1/T, acceleration ~ 1/T^2) until the limits hold. The assemble and
+    disassemble legs start from, or end at, drones that are close together: they take `assemble_slowdown` times
+    longer, so the drones' tracking error there cannot bring them near each other.
     """
     legs, previous = [], start
     for x, label in knots:
@@ -81,7 +83,8 @@ def _fly(start, knots, p):
     if not legs:
         return start[:, None, :], np.array([knots[-1][1]])
     shifts = np.array([d for d, _ in legs])  # (K, N, 3)
-    first_guess = np.array([duration(np.linalg.norm(d, axis=1).max(), p) for d, _ in legs])
+    first_guess = np.array([duration(np.linalg.norm(d, axis=1).max(), p) * (
+        p.assemble_slowdown if name in ("assemble", "disassemble") else 1.0) for d, name in legs])
     slow = 1.0
     while True:
         T = slow * first_guess

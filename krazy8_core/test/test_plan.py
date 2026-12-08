@@ -93,3 +93,8 @@ def test_plan_is_smooth_and_only_stops_at_the_hold(mission, params):
     between = speed[int(settled):hold[0] - int(settled)]
     assert between.min() > 0.05  # never at rest between assemble and the hold
     assert np.abs(np.diff(plan.acc, axis=1)).max() < params.max_accel * 0.2  # no jumps in acceleration
+
+
+def test_assemble_slowdown_makes_the_first_leg_gentler(mission, params):
+    peak = lambda prm: np.linalg.norm(build(mission, prm, 3)[0].acc[:, :40], axis=2).max()  # the first 0.8 s
+    assert peak(replace(params, assemble_slowdown=1.5)) < 0.7 * peak(replace(params, assemble_slowdown=1.0))

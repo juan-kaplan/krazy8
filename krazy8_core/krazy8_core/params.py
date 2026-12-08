@@ -34,6 +34,7 @@ class Params:
     leg_overlap: float          # the next leg starts this fraction of the shorter leg's time before the current one ends (0: stop)
     seconds_per_metre: float    # speed limit, through leg durations
     max_accel: float
+    assemble_slowdown: float    # the assemble and disassemble legs take this many times longer than their duration rule (>= 1)
     max_speed: float
     hold_time: float
     plan_dt: float              # sample period of the plan
@@ -56,6 +57,8 @@ class Params:
             raise ValueError("formation_side must lie in [formation_min, formation_max]")
         if not 0 <= p.leg_overlap < 1:
             raise ValueError("leg_overlap must be in [0, 1)")
+        if p.assemble_slowdown < 1:
+            raise ValueError("assemble_slowdown must be at least 1")
         for name in ("plan_dt", "seconds_per_metre", "max_accel", "max_speed", "break_radius"):
             if getattr(p, name) <= 0:
                 raise ValueError(f"{name} must be positive")
