@@ -6,7 +6,7 @@ planner_node:
     room_min: [-2.0, -2.0, 0.0]
     room_max: [2.0, 2.0, 2.0]
     min_height: 0.50
-    takeoff_height: 0.52        # 2 cm above min_height: the replan starts at the measured hover, which sags below 0.50 and would be refused (B4 stopgap)
+    takeoff_height: 0.52        # 2 cm above min_height: the replan starts at the measured hover, which sags below 0.50 and would be refused (Juan's decision, 2026-12-07)
     wall_thickness: 0.10        # dP (guess)
     window_radius: 0.30         # r_v (guess)
     wall_clearance: 0.30        # D_P (guess)
