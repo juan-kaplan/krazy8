@@ -1,5 +1,5 @@
 diff --git a/crazyflie_sim/crazyflie_sim/crazyflie_server.py b/crazyflie_sim/crazyflie_sim/crazyflie_server.py
-index cb460e7..6fc3a04 100755
+index cb460e7..a9862d2 100755
 --- a/crazyflie_sim/crazyflie_sim/crazyflie_server.py
 +++ b/crazyflie_sim/crazyflie_sim/crazyflie_server.py
 @@ -126,7 +126,8 @@ class CrazyflieServer(Node):
@@ -23,7 +23,7 @@ index cb460e7..6fc3a04 100755
          return response
  
      def _upload_trajectory_callback(self, request, response, name='all'):
-@@ -425,6 +428,9 @@ def main(args=None):
+@@ -425,8 +428,12 @@ def main(args=None):
          rclpy.spin(crazyflie_server)
      except KeyboardInterrupt:
          crazyflie_server.on_shutdown_callback()
@@ -31,8 +31,12 @@ index cb460e7..6fc3a04 100755
 +        if rclpy.ok():
 +            raise  # a real error; after Ctrl-C the context is already closed and a step fails: leave quietly
      finally:
-         rclpy.try_shutdown()
+-        rclpy.try_shutdown()
++        if rclpy.ok():  # Ctrl-C may have shut the context down in another thread already
++            rclpy.try_shutdown()
          crazyflie_server.destroy_node()
+ 
+ 
 diff --git a/crazyflie_sim/crazyflie_sim/crazyflie_sil.py b/crazyflie_sim/crazyflie_sim/crazyflie_sil.py
 index d082322..d1666da 100644
 --- a/crazyflie_sim/crazyflie_sim/crazyflie_sil.py
