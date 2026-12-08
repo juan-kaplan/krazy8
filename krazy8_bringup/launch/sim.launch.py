@@ -1,5 +1,5 @@
 """The whole sim flight: Crazyswarm2's sim server, the scenario, the planner, the pose publisher, the follower, the
-commander, the mission and the world view for the first `level` drones, and RViz.
+commander, the mission, the safety node and the world view for the first `level` drones, and RViz.
 Arguments: level:=1|2|3, scenario:=cross|same_side, rviz:=true|false."""
 
 from pathlib import Path
@@ -14,7 +14,8 @@ from launch_ros.actions import Node
 
 SIM_TIME = {"use_sim_time": True}  # the sim steps free of wall time and publishes /clock
 PLANNER_VALUES_IN_WORLD_VIEW = ["room_min", "room_max", "wall_thickness", "window_radius", "drone_radius",
-                                "window_normal_axis", "min_normal_horizontal"]
+                                "window_normal_axis", "min_normal_horizontal"]  # the safety node takes the same ones
+COMMANDER_VALUES_IN_SAFETY = ["land_height", "land_duration", "remain_valid_millisecs"]  # its backup lands like the commander
 
 
 def load(path, node):
@@ -28,6 +29,7 @@ def nodes(context):
     scenario = config / "scenarios" / (LaunchConfiguration("scenario").perform(context) + ".yaml")
     common = load(config / "common.yaml", "/**")
     planner = load(config / "planner.yaml", "planner_node")
+    commander = load(config / "commander.yaml", "commander_node")
     first = {k: common[k][:level] for k in ["drone_names", "origin_topics", "pose_topics"]}
     own = lambda name: [str(config / "common.yaml"), str(config / name), first, SIM_TIME]  # noqa: E731
 
@@ -51,6 +53,9 @@ def nodes(context):
         Node(package="krazy8_control", executable="commander_node", output="screen",
              parameters=own("commander.yaml") + [{"takeoff_height": planner["takeoff_height"]}]),
         Node(package="krazy8_control", executable="mission_node", output="screen", parameters=own("mission.yaml")),
+        Node(package="krazy8_control", executable="safety_node", output="screen",
+             parameters=own("safety.yaml") + [{k: planner[k] for k in PLANNER_VALUES_IN_WORLD_VIEW},
+                                              {k: commander[k] for k in COMMANDER_VALUES_IN_SAFETY}]),
         Node(package="krazy8_control", executable="world_view_node",
              parameters=own("world_view.yaml") + [{k: planner[k] for k in PLANNER_VALUES_IN_WORLD_VIEW}]),
         Node(package="rviz2", executable="rviz2", arguments=["-d", str(config / "rviz" / "krazy8.rviz")],

@@ -36,12 +36,38 @@ A plan that breaks any rule is rejected with a readable reason and nothing is pu
 | Planner node (`/krazy8/make_plan`, `/krazy8/plan`) | Works, run with the scenario node. |
 | Scenario node (window, origins and goal as poses) | Works. |
 | Simulated takeoff and landing | Works: `sim.launch.py` flies 1 to 3 drones in Crazyswarm2's sim (hover about 2 mm off the target). |
-| Commander (takeoff, streaming, land, mission-lost and setpoints-lost landing) | Works. The safety checks come with the safety monitor. |
+| Commander (takeoff, streaming, land, mission-lost, setpoints-lost and safety landing) | Works. |
 | Mission (plan check, takeoff, replan from the hover points, outbound, hold, return, land) | Works in the sim for 1 to 3 drones. |
 | World view in RViz (room, wall, window, plan, drones) | Works. |
 | Trajectory follower (50 Hz full-state setpoints, shared clock that slows for a lagging drone) | Works in the sim. |
-| Safety monitor | Not built yet. |
+| Safety node (six triggers, red reason in RViz, backup landing if the commander dies) | Works in the sim. |
 | Real flight | Not built yet. |
+
+## Safety
+
+The safety node watches every flight (it is armed while a drone is in `HIGH_LEVEL` or `STREAMING`). The first trigger
+that fires publishes one latched `/krazy8/safety_event` (the trigger, the drones, the value, the limit and a text); the
+commander then stops streaming, lands every drone and goes to `EMERGENCY` with the reason. The safety node and the
+commander log it as an error, and RViz shows it as a red text above the room. There is no replanning in flight, and the
+motors-off `emergency` service is never used. The mission learns about it from the commander's state and goes `ABORTED`.
+
+| Trigger | Fires when | Value in `safety.yaml` |
+| --- | --- | --- |
+| `wall` | a drone's body touches the wall (outside the window opening) | `wall_margin` 0 m |
+| `room` | a drone's centre is outside the room | `room_margin` 0.10 m |
+| `pose_lost` | no pose from a drone for too long | `pose_timeout` 0.2 s |
+| `separation` | two drones are closer than the limit | `min_separation` 0.15 m |
+| `tracking` | a drone is far from the setpoint streamed to it (only while `STREAMING`) | `max_tracking_error` 0.30 m |
+| `tilt` | a drone's body is tilted too much | `max_tilt` 0.70 rad (40 deg) |
+
+Each one has a `check_*` flag. Minimum height is not a trigger: the planner enforces it. Normal sim flights stay well
+clear of the limits (they reach 0.11 m tracking error and 0.42 rad tilt).
+
+If the commander itself dies, nothing would land the drones (a hovering one stays up; a streaming one falls when the
+firmware cuts the motors after 2 s without setpoints). So when `/krazy8/commander_state` is silent for
+`commander_timeout` (1 s) while the last state had a drone flying, the safety node calls `/<name>/land` and, after
+streaming, `/<name>/notify_setpoints_stop` on every drone itself, once. It is the one case where the commander is not
+the only node that talks to the drones.
 
 ## Requirements
 
@@ -133,8 +159,8 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 | Package | What it is |
 | --- | --- |
 | [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
-| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus` and `CommanderState` messages. |
-| [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission and world view. |
+| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus`, `CommanderState` and `SafetyEvent` messages. |
+| [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission, safety and world view. |
 | [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window, origins and goal as poses) and the pose publisher (TF to `PoseStamped`). |
 | [`krazy8_bringup`](krazy8_bringup) | Launch files and the configs the nodes run with. |
 
@@ -142,7 +168,7 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
   `planner.yaml` (every number the planner uses), `scenarios/` (window pose, origins and goal), one file per other node
-  (`commander.yaml`, `follower.yaml`, `mission.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
+  (`commander.yaml`, `follower.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
   `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
   hard-coded in the nodes.
@@ -157,7 +183,8 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 ## Layout
 
 What exists today (the mission is the top-level state machine and never talks to the drones; the commander is the
-only node that does, and it forwards the follower's setpoints only while the drones are STREAMING):
+only node that does, and it forwards the follower's setpoints only while the drones are STREAMING; the safety node
+only reads, apart from the backup landing when the commander is gone):
 
 ```mermaid
 flowchart LR
@@ -181,4 +208,11 @@ flowchart LR
     CMD -->|"services /cfN/takeoff, /cfN/land, /cfN/notify_setpoints_stop"| SIM
     CMD -->|"/cfN/cmd_full_state (while STREAMING)"| SIM
     WV -->|/krazy8/world_markers| RV[RViz]
+    SP -->|/cfN/pose| SAF[safety_node]
+    SC -->|/window/pose| SAF
+    F -->|/krazy8/setpoints| SAF
+    CMD -->|"/krazy8/commander_state (latched)"| SAF
+    CMD -->|"/krazy8/commander_state (latched)"| WV
+    SAF -->|"/krazy8/safety_event (latched)"| CMD
+    SAF -.->|"services /cfN/land, /cfN/notify_setpoints_stop (commander lost)"| SIM
 ```

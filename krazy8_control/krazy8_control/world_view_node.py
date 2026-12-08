@@ -2,12 +2,13 @@
 shared topics, so it works the same in the sim and in the lab.
 
 Inputs: window_topic and pose_topics (geometry_msgs/PoseStamped, best effort; the latest of each is kept),
-/krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local).
+/krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local), /krazy8/commander_state (krazy8_msgs/CommanderState,
+reliable, transient local): while any drone is EMERGENCY the reason is shown as a big text above the room.
 Topic /krazy8/world_markers (visualization_msgs/MarkerArray), every 1 / publish_rate s. The wall is drawn across
 the room's projection on the wall plane (not clipped to the room when the wall is rotated).
 Parameters: drone_names, pose_topics, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
 window_normal_axis, min_normal_horizontal (the planner's values), frame_id, publish_rate, room_color, wall_color,
-window_color (r, g, b, a), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
+window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position, emergency_text_height (m), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
 (r, g, b per drone), drone_alpha.
 """
 
@@ -17,7 +18,7 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Point, PoseStamped
 from krazy8_core.geometry import horizontal_normal, window_from_pose
-from krazy8_msgs.msg import Trajectory
+from krazy8_msgs.msg import CommanderState, Trajectory
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -26,6 +27,9 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 D, S, DA, SA, I, B = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.DOUBLE_ARRAY,
                       Parameter.Type.STRING_ARRAY, Parameter.Type.INTEGER, Parameter.Type.BOOL)
+
+
+EMERGENCY_TEXT_ID = 20  # drones use 10 + i and the plan 100 + k
 
 
 def points(array):
@@ -54,6 +58,7 @@ class WorldViewNode(Node):
                   ("room_max", DA), ("wall_thickness", D), ("window_radius", D), ("drone_radius", D),
                   ("window_normal_axis", S), ("min_normal_horizontal", D), ("frame_id", S),
                   ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
+                  ("emergency_color", DA), ("emergency_text_position", DA), ("emergency_text_height", D),
                   ("wall_segments", I), ("line_width", D), ("plan_labels", SA), ("plan_colors", DA),
                   ("drone_colors", DA), ("drone_alpha", D)]
         for name, type_ in params:
@@ -66,6 +71,7 @@ class WorldViewNode(Node):
             raise ValueError("wall_segments must be a multiple of 4")
         self.latest = {}  # topic -> latest PoseStamped
         self.plan = None
+        self.reason = None  # the commander's reason while a drone is in EMERGENCY, else None
         self.plan_lines = 0  # plan markers drawn last time, so a shorter plan can delete the extra ones
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         for topic in [self.p["window_topic"]] + list(self.p["pose_topics"]):
@@ -73,8 +79,13 @@ class WorldViewNode(Node):
                                      best_effort)
         self.create_subscription(Trajectory, "/krazy8/plan", lambda msg: setattr(self, "plan", msg), QoSProfile(
             depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_state, QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.pub = self.create_publisher(MarkerArray, "/krazy8/world_markers", 1)
         self.create_timer(1.0 / self.p["publish_rate"], self.publish)
+
+    def on_state(self, msg):
+        self.reason = msg.reason if CommanderState.EMERGENCY in msg.modes else None
 
     def marker(self, id_, type_, color, scale=(1.0, 1.0, 1.0)):
         m = Marker(ns="krazy8", id=id_, type=type_)
@@ -103,7 +114,18 @@ class WorldViewNode(Node):
                                 [2 * self.p["drone_radius"]] * 3)
                 m.pose.position = self.latest[topic].pose.position
                 markers.append(m)
+        markers.append(self.reason_marker())
         self.pub.publish(MarkerArray(markers=markers))
+
+    def reason_marker(self):
+        """The emergency reason as a big text; a DELETE when there is none, so RViz drops it."""
+        if self.reason is None:
+            return Marker(ns="krazy8", id=EMERGENCY_TEXT_ID, action=Marker.DELETE)
+        m = self.marker(EMERGENCY_TEXT_ID, Marker.TEXT_VIEW_FACING, self.p["emergency_color"],
+                        (0.0, 0.0, self.p["emergency_text_height"]))
+        m.pose.position.x, m.pose.position.y, m.pose.position.z = self.p["emergency_text_position"]
+        m.text = f"EMERGENCY: {self.reason}"
+        return m
 
     def wall_markers(self, pose, room_corners):
         """The wall slab with the window hole, and rings on both faces of the hole."""

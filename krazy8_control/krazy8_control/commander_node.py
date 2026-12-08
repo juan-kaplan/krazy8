@@ -11,6 +11,9 @@ Topic /krazy8/setpoints (krazy8_msgs/Setpoints) in: while STREAMING each one is 
 setpoints_lost). Leaving STREAMING (LAND or EMERGENCY): stop forwarding, then land, then notify_setpoints_stop.
 Topic /krazy8/commander_state (krazy8_msgs/CommanderState, reliable, transient local): on every change and every
 1 / state_rate s.
+Topic /krazy8/safety_event (krazy8_msgs/SafetyEvent, reliable, transient local) in: while flying (HIGH_LEVEL or
+STREAMING), an event lands every drone and switches to EMERGENCY (reason "safety: <text>"). One that arrives while
+not flying (for example the latched one after a restart) is logged and ignored.
 Topic /krazy8/mission_heartbeat (std_msgs/Empty) in: while flying (HIGH_LEVEL or STREAMING), no heartbeat for
 mission_timeout lands every drone and switches to EMERGENCY (reason mission_lost), which lasts until this node
 restarts.
@@ -30,7 +33,7 @@ from crazyflie_interfaces.msg import FullState
 from crazyflie_interfaces.srv import Land, NotifySetpointsStop, Takeoff
 from geometry_msgs.msg import Pose, PoseStamped
 from krazy8_msgs.action import SetMode
-from krazy8_msgs.msg import CommanderState, Setpoints
+from krazy8_msgs.msg import CommanderState, SafetyEvent, Setpoints
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.duration import Duration
@@ -77,6 +80,8 @@ class CommanderNode(Node):
         self.create_subscription(Empty, "/krazy8/mission_heartbeat", lambda _: setattr(self, "last_beat", self.now()),
                                  10)
         self.create_subscription(Setpoints, "/krazy8/setpoints", self.on_setpoints, 10)
+        self.create_subscription(SafetyEvent, "/krazy8/safety_event", self.on_safety_event, QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.full_state = {n: self.create_publisher(FullState, f"/{n}/cmd_full_state", 10) for n in self.names}
         self.takeoff = {n: self.create_client(Takeoff, f"/{n}/takeoff") for n in self.names}
         self.land = {n: self.create_client(Land, f"/{n}/land") for n in self.names}
@@ -197,6 +202,12 @@ class CommanderNode(Node):
         if self.job is not None and not self.job.done.is_set():
             self.check(self.job, now)
         self.publish_state()
+
+    def on_safety_event(self, event):
+        if HIGH_LEVEL in self.modes.values() or STREAMING in self.modes.values():
+            self.emergency(f"safety: {event.text}")
+        else:
+            self.get_logger().info(f"safety event ignored, not flying: {event.text}")
 
     def emergency(self, reason):
         """Land everyone, stop the running goal and stay in EMERGENCY."""
