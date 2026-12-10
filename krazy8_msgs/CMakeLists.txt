@@ -13,6 +13,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/CommanderState.msg"
   "msg/DroneTrajectory.msg"
   "msg/FollowerStatus.msg"
+  "msg/MissionStatus.msg"
   "msg/SafetyEvent.msg"
   "msg/Setpoints.msg"
   "msg/Trajectory.msg"

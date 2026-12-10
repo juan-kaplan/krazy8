@@ -1,9 +1,10 @@
-# Ask the commander to change the mode of every drone. Succeeds when the drones got there, fails after a timeout or
-# an emergency.
-uint8 TAKEOFF=1    # all drones IDLE -> HIGH_LEVEL, hovering at origin + takeoff_height
-uint8 LAND=2       # every drone lands and goes IDLE (from HIGH_LEVEL or STREAMING)
-uint8 STREAM=3     # all drones HIGH_LEVEL -> STREAMING: forward the follower's setpoints, once they are there and fresh
+# Ask the commander to change the mode of the drones in `drone_names`; the others keep theirs. Succeeds when those
+# drones got there, fails after a timeout or an emergency.
+uint8 TAKEOFF=1    # those drones IDLE -> HIGH_LEVEL, hovering at origin + takeoff_height
+uint8 LAND=2       # those drones land and go IDLE (from HIGH_LEVEL or STREAMING)
+uint8 STREAM=3     # those drones HIGH_LEVEL -> STREAMING: forward the follower's setpoints, once they are there and fresh
 uint8 mode
+string[] drone_names   # at least one, all known to the commander
 ---
 bool ok
 string message     # why it failed, or empty
