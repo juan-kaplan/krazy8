@@ -20,4 +20,4 @@ def test_planner_yaml_builds_params():
 def test_scenarios_hold_the_same_parameters():
     keys = [set(yaml.safe_load(f.read_text())["scenario_node"]["ros__parameters"])
             for f in (CONFIG / "scenarios").glob("*.yaml")]
-    assert len(keys) == 2 and keys[0] == keys[1] == {"publish_rate", "window_centers", "window_quats", "origins", "goal"}
+    assert len(keys) == 3 and keys[0] == keys[1] == keys[2] == {"publish_rate", "window_centers", "window_quats", "origins", "goal"}
