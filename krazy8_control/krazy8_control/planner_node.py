@@ -107,7 +107,8 @@ class PlannerNode(Node):
         pose = self.latest["window"].pose
         self.get_logger().info(f"window centre {xyz(pose.position)}, rotation (x, y, z, w) "
                                f"{[pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w]}")
-        origins = np.array([xyz(self.latest[n].pose.position) for n in names])        starts = np.array([xyz(s) for s in request.starts]) if request.starts else origins + [0, 0, self.p.takeoff_height]
+        origins = np.array([xyz(self.latest[n].pose.position) for n in names])
+        starts = np.array([xyz(s) for s in request.starts]) if request.starts else origins + [0, 0, self.p.takeoff_height]
         try:
             window = window_from_pose(xyz(pose.position), [pose.orientation.x, pose.orientation.y, pose.orientation.z,
                                                            pose.orientation.w], self.p.window_normal_axis,
