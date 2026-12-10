@@ -5,5 +5,5 @@ scenario_node:
     publish_rate: 10.0
     window_centers: [0.0, 0.0, 1.0,  0.0, 0.4, 1.2,  0.2, -0.3, 0.8]   # x, y, z of the window of each level
     window_quats: [0.0, 0.0, 0.0, 1.0,  0.0, 0.0, 0.0, 1.0,  0.0, 0.0, 0.130526, 0.991445]   # x, y, z, w of each level's window
-    origins: [-2.0, -2.0, 0.0,  -1.6, -1.7, 0.0,  -1.2, -1.4, 0.0]   # x, y, z of each drone
+    origins: [-1.9, -1.9, 0.0,  -1.6, -1.7, 0.0,  -1.2, -1.4, 0.0]   # x, y, z of each drone
     goal: [1.8, 0.0, 1.0]
