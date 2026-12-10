@@ -38,6 +38,7 @@ A plan that breaks any rule is rejected with a readable reason and nothing is pu
 | Simulated takeoff and landing | Works: `sim.launch.py` flies 1 to 3 drones in Crazyswarm2's sim (hover about 2 mm off the target). |
 | Commander (takeoff, streaming, land, mission-lost, setpoints-lost and safety landing) | Works. |
 | Mission (plan check, takeoff, replan from the hover points, outbound, hold, return, land) | Works in the sim for 1 to 3 drones. |
+| Levels in a row (level 1, 2, 3 in one launch, the window moving between them) | Works in the sim. |
 | World view in RViz (room, wall, window, plan, drones) | Works. |
 | Trajectory follower (50 Hz full-state setpoints, shared clock that slows for a lagging drone) | Works in the sim. |
 | Safety node (six triggers, red reason in RViz, backup landing if the commander dies) | Works in the sim. |
@@ -111,17 +112,35 @@ Run the tests:
 
 ```bash
 cd src/krazy8
-PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup
+PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup krazy8_sim
 ```
 
-Fly the mission in the sim (level = number of drones; add `rviz:=false` to run without the window). The mission
-checks the plan, takes off, plans again from where the drones hover, flies out through the window, holds 2 s, flies
-back and lands; it logs every state change. The sim runs slower than real time, so a flight takes a few minutes.
-Ctrl-C stops everything:
+Fly the whole activity in the sim with one command (add `rviz:=false` to run without the window). The mission flies
+level 1 (cf1), then level 2 (cf1, cf2), then level 3 (cf1, cf2, cf3). Each level is the full mission: check the plan,
+take off, plan again from where the drones hover, fly out through the window, hold 2 s, fly back and land; every
+state change is logged. The sim runs slower than real time, so the three levels take a long while. Ctrl-C stops
+everything:
 
 ```bash
-ros2 launch krazy8_bringup sim.launch.py level:=3 scenario:=cross
+ros2 launch krazy8_bringup sim.launch.py
 ```
+
+`levels:=2` flies level 2 alone, `levels:=1,3` skips level 2. The scenario `moving` (the default) moves the window
+between levels; `scenario:=cross` keeps one window for all of them.
+
+The level loop: every drone exists from the start; level N flies the first N and the others stay on the floor, never
+commanded. After a landing the mission is in `BETWEEN` (the drones are on the floor, the window may move: the sim's
+scenario moves it, in the lab a person does) and `/krazy8/mission_status` already names the next level. The next
+level starts by itself after `next_level_wait` seconds (`mission.yaml`), or, when that is 0, when someone calls the
+service (it is refused outside `BETWEEN`):
+
+```bash
+ros2 service call /krazy8/next_level std_srvs/srv/Trigger
+```
+
+Each level plans with the window where it is then (the planner logs the one it used) and refuses a window pose older
+than `window_max_age` (`planner.yaml`). An emergency in any level lands the flying drones and ends the run: the mission
+goes `ABORTED` and the next level never starts. After the last level the mission is `DONE`.
 
 Plot a plan for 3 drones (writes `plan_3d.png` and `plan_time.png` to `/tmp/krazy8_plots` and prints the rule checks):
 
@@ -172,8 +191,8 @@ ros2 topic echo --once /krazy8/plan --field plan_id
   `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
   hard-coded in the nodes.
-- Pick the number of drones with `level:=1|2|3` and the scenario with `scenario:=cross|same_side` (a file name in
-  `config/scenarios/`; add your own there).
+- Pick the levels with `levels:=1,2,3` and the scenario with `scenario:=moving|cross|same_side` (a file name in
+  `config/scenarios/`; add your own there; a scenario lists one window per level).
 - The patch for Crazyswarm2's sim (`patches/crazyswarm2-sim.patch`) fixes its hover offset (Mellinger mass from
   `sim.mellinger_mass` in `server.yaml`), makes its mode switching and landing like the real firmware's, and stops
   the quiet-shutdown traceback.
