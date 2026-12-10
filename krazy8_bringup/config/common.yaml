@@ -1,4 +1,4 @@
-# Topics and drones shared by the nodes. The launch file keeps the first `level` drones.
+# Topics and drones shared by the nodes. Every drone of the activity; a level flies the first N of them.
 # The lab maps the topic names at flight time.
 /**:
   ros__parameters:

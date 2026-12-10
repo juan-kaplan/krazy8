@@ -1,7 +1,8 @@
 """Follower: streams the plan to the commander as full-state setpoints and flies it one segment at a time.
 
 Topic /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local) in: the plan to fly. It is accepted when its
-drone_names are ours and its labels hold one run of hold_label; the plan then rests at its first sample.
+drone_names are some of ours and its labels hold one run of hold_label; the plan then rests at its first sample and
+the drones of the plan are the ones followed and streamed (the others are ignored).
 Topics in: pose_topics (geometry_msgs/PoseStamped, best effort), one per drone in the order of drone_names.
 Topic /krazy8/setpoints (krazy8_msgs/Setpoints): every 1 / stream_rate s the whole time it has a plan: the reference
 at plan time tau. Between Follow goals tau does not move and the velocity and acceleration are zero, so the drones
@@ -52,6 +53,7 @@ class FollowerNode(Node):
         self.names = list(self.p["drone_names"])
         if len(self.p["pose_topics"]) != len(self.names):
             raise ValueError("pose_topics needs one topic per drone")
+        self.drones = []  # the drones of the plan it holds
         self.plan = None  # the plan it holds (krazy8_core Plan), its id, sample period and segment bounds
         self.plan_id, self.dt, self.bounds = 0, 0.0, ()
         self.at = 0  # sample where the plan rests between goals: the start of the next segment
@@ -86,8 +88,8 @@ class FollowerNode(Node):
     def on_plan(self, msg):
         """Take a new plan if it is ours and has the segments; it rests at its first sample."""
         try:
-            if list(msg.drone_names) != self.names:
-                raise ValueError(f"drone_names {list(msg.drone_names)} are not {self.names}")
+            if not msg.drone_names or not set(msg.drone_names) <= set(self.names):
+                raise ValueError(f"drone_names {list(msg.drone_names)} are not some of {self.names}")
             plan = msg_to_plan(msg)
             bounds = segments(plan.label, self.p["hold_label"])
         except ValueError as e:
@@ -95,6 +97,7 @@ class FollowerNode(Node):
         if self.following():
             self.job.finish(False, "plan changed")
         self.plan, self.plan_id, self.dt, self.bounds = plan, msg.plan_id, msg.dt, bounds
+        self.drones = list(msg.drone_names)
         self.at, self.tau, self.rate = 0, 0.0, 1.0
         self.get_logger().info(f"plan {msg.plan_id} ready")
         self.publish_status()
@@ -109,8 +112,8 @@ class FollowerNode(Node):
             return f"unknown segment {goal.segment}"
         if self.bounds[goal.segment - 1][0] != self.at:
             return f"segment {goal.segment} is out of order"
-        if len(self.poses) < len(self.names):
-            return "no pose of every drone yet"
+        if any(n not in self.poses for n in self.drones):
+            return "no pose of every drone of the plan yet"
         return ""
 
     def on_goal(self, goal):
@@ -147,7 +150,7 @@ class FollowerNode(Node):
         if moving:
             first, last = self.bounds[self.job.mode - 1]
             lags = [lag(self.plan.pos[i], self.dt, self.tau, self.poses[n], self.p["search_window"])
-                    for i, n in enumerate(self.names)]
+                    for i, n in enumerate(self.drones)]
             self.max_lag = max(lags)
             target = rate_from_lag(self.max_lag, self.p["lag_start"], self.p["lag_full"], self.p["min_rate"])
             rate = slew(self.rate, target, self.p["rate_slew"] * dt)
@@ -157,7 +160,7 @@ class FollowerNode(Node):
         vel, acc = scale(sample(self.plan.vel, self.tau, self.dt), sample(self.plan.acc, self.tau, self.dt),
                          self.rate if moving else 0.0, rate_dot)  # at rest between goals
         pos = sample(self.plan.pos, self.tau, self.dt)
-        msg = Setpoints(plan_id=self.plan_id, drone_names=self.names)
+        msg = Setpoints(plan_id=self.plan_id, drone_names=self.drones)
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = self.p["frame_id"]
         msg.position = [Point(x=float(x), y=float(y), z=float(z)) for x, y, z in pos]
@@ -169,7 +172,7 @@ class FollowerNode(Node):
         """Finish the goal when every drone has settled at the segment's last sample, or on timeout."""
         end = self.plan.pos[:, last]
         ok = self.tau >= self.plan.t[last] and all(
-            np.linalg.norm(self.poses[n] - end[i]) <= self.p["arrive_tolerance"] for i, n in enumerate(self.names))
+            np.linalg.norm(self.poses[n] - end[i]) <= self.p["arrive_tolerance"] for i, n in enumerate(self.drones))
         job.since = held_since(job.since, ok, now)
         if held(job.since, now, self.p["arrive_time"]):
             self.at, self.tau = last, float(self.plan.t[last])

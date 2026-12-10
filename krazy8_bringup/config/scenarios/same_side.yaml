@@ -2,7 +2,7 @@
 scenario_node:
   ros__parameters:
     publish_rate: 10.0
-    window_center: [0.0, 0.0, 1.0]
-    window_quat: [0.0, 0.0, 0.0, 1.0]   # x, y, z, w
+    window_centers: [0.0, 0.0, 1.0]     # x, y, z of the window of each level; a level past the end uses the last
+    window_quats: [0.0, 0.0, 0.0, 1.0]  # x, y, z, w of each level's window: one window for every level
     origins: [-2.0, -2.0, 0.0,  -1.6, -1.7, 0.0,  -1.2, -1.4, 0.0]   # x, y, z of each drone
     goal: [-1.0, 0.0, 1.0]

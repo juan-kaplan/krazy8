@@ -2,6 +2,7 @@
 # core's tests and plot tools: change both together. Lengths in m, times in s, angles in rad.
 planner_node:
   ros__parameters:
+    window_max_age: 1.0         # s: a window pose older than this (node time) is not used; the scenario and the mocap publish continuously (10 Hz in the sim)
     inputs_latched: false       # false: best effort, volatile inputs; true: reliable, transient local
     room_min: [-2.0, -2.0, 0.0]
     room_max: [2.0, 2.0, 2.0]

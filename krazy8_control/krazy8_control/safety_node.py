@@ -1,6 +1,8 @@
 """Safety: watches every flight and asks for an emergency landing when something goes wrong. It only reads; the
 commander lands the drones, except when the commander itself is gone (below).
 
+Only the drones the commander has in HIGH_LEVEL or STREAMING are checked (the ones in a level; the parked ones may sit
+outside the mocap view): separation is between flying drones only, pose_lost only for flying drones.
 Topics in: pose_topics and window_topic (geometry_msgs/PoseStamped, best effort), /krazy8/setpoints
 (krazy8_msgs/Setpoints), /krazy8/commander_state (krazy8_msgs/CommanderState, reliable, transient local).
 Topic /krazy8/safety_event (krazy8_msgs/SafetyEvent, reliable, transient local): the first trigger that fires, once per
@@ -111,27 +113,34 @@ class SafetyNode(Node):
             if hit is not None:
                 self.fire(*hit)
 
+    def flying_names(self):
+        """The drones the latest commander state has in HIGH_LEVEL or STREAMING."""
+        if self.state is None:
+            return []
+        return [n for n, m in zip(self.state.drone_names, self.state.modes) if m in (HIGH_LEVEL, STREAMING)]
+
     def find(self, now):
-        """The first trigger that fires, as (trigger, drone indices, value, limit), or None."""
+        """The first trigger that fires, as (trigger, names of the drones involved, value, limit), or None."""
         p = self.p
-        n = len(self.names)
+        names = self.flying_names()
+        n = len(names)
         points = np.full((n, 3), np.nan)  # a drone with no pose yet is NaN: only pose_lost sees it
         quats = np.full((n, 4), np.nan)
-        for i, name in enumerate(self.names):
+        for i, name in enumerate(names):
             if self.poses[name] is not None:
                 a, q = self.poses[name].pose.position, self.poses[name].pose.orientation
                 points[i], quats[i] = [a.x, a.y, a.z], [q.x, q.y, q.z, q.w]
-        checks = {"pose_lost": lambda: safety.pose_lost(np.array([now - self.pose_at[m] for m in self.names]),
+        checks = {"pose_lost": lambda: safety.pose_lost(np.array([now - self.pose_at[m] for m in names]),
                                                         p["pose_timeout"]),
                   "room": lambda: safety.left_room(points, p["room_min"], p["room_max"], p["room_margin"]),
                   "wall": lambda: self.wall(points),
                   "separation": lambda: safety.too_close(points, p["min_separation"]),
-                  "tracking": lambda: self.tracking(points),
+                  "tracking": lambda: self.tracking(points, names),
                   "tilt": lambda: safety.tilt(quats, p["max_tilt"])}
         for trigger, check in checks.items():
             hit = check() if p[f"check_{trigger}"] else None
             if hit is not None:
-                return (trigger, *hit)
+                return trigger, [names[i] for i in hit[0]], hit[1], hit[2]
         return None
 
     def wall(self, points):
@@ -147,15 +156,14 @@ class SafetyNode(Node):
         return safety.wall_hit(points, window, self.p["wall_thickness"] / 2, self.p["window_radius"],
                                self.p["drone_radius"], self.p["wall_margin"])
 
-    def tracking(self, points):
+    def tracking(self, points, names):
         """Measured positions against the latest setpoints; only while a drone is STREAMING."""
         if not self.flying(STREAMING):
             return None
-        setpoints = np.array([self.setpoints.get(n, [np.nan] * 3) for n in self.names])
+        setpoints = np.array([self.setpoints.get(n, [np.nan] * 3) for n in names])
         return safety.tracking_error(points, setpoints, self.p["max_tracking_error"])
 
-    def fire(self, trigger, idx, value, limit):
-        names = [self.names[i] for i in idx]
+    def fire(self, trigger, names, value, limit):
         text = f"{', '.join(names)} {WHAT[trigger]} ({value:.3f}, limit {limit:.3f})"
         self.get_logger().error(f"safety: {trigger}: {text}")
         msg = SafetyEvent(trigger=trigger, drone_names=names, value=value, limit=limit, text=text)
@@ -166,12 +174,14 @@ class SafetyNode(Node):
     def land_alone(self):
         """The commander is gone: land every drone ourselves, in the commander's order."""
         self.get_logger().error(f"safety: no commander state for {self.p['commander_timeout']} s while a drone "
-                                f"flies; landing every drone without it")
-        for client in self.land.values():
-            client.call_async(Land.Request(height=self.p["land_height"], duration=Duration(
+                                f"flies; landing the flying drones without it")
+        for n in self.flying_names():
+            self.land[n].call_async(Land.Request(height=self.p["land_height"], duration=Duration(
                 seconds=self.p["land_duration"]).to_msg()))
-        for client in self.notify.values() if self.flying(STREAMING) else []:
-            client.call_async(NotifySetpointsStop.Request(remain_valid_millisecs=self.p["remain_valid_millisecs"]))
+        for n, m in zip(self.state.drone_names, self.state.modes):
+            if m == STREAMING:
+                self.notify[n].call_async(NotifySetpointsStop.Request(
+                    remain_valid_millisecs=self.p["remain_valid_millisecs"]))
         self.landed_alone = True
 
 

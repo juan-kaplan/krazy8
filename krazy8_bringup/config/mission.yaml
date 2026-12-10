@@ -1,6 +1,7 @@
 # What the mission node runs with. Times in s (sim time in the sim).
 mission_node:
   ros__parameters:
+    next_level_wait: 3.0  # s in BETWEEN before the next level starts by itself; 0: wait for /krazy8/next_level (the lab)
     heartbeat_rate: 2.0   # Hz
     tick_rate: 5.0        # Hz: the state machine
     ready_timeout: 10.0   # STREAM waits this long for the follower to hold the new plan

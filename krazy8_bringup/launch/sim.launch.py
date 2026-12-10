@@ -1,6 +1,8 @@
 """The whole sim flight: Crazyswarm2's sim server, the scenario, the planner, the pose publisher, the follower, the
-commander, the mission, the safety node and the world view for the first `level` drones, and RViz.
-Arguments: level:=1|2|3, scenario:=cross|same_side, rviz:=true|false."""
+commander, the mission, the safety node and the world view, and RViz. Every drone of common.yaml exists; the mission
+flies the levels in a row, level N with the first N drones.
+Arguments: levels:=1,2,3 (the levels to fly, in order; a single one such as 2 flies just that), scenario:=moving|cross|
+same_side (moving: the window moves between levels), rviz:=true|false."""
 
 from pathlib import Path
 
@@ -25,18 +27,17 @@ def load(path, node):
 
 def nodes(context):
     config = Path(get_package_share_directory("krazy8_bringup")) / "config"
-    level = int(LaunchConfiguration("level").perform(context))
+    levels = [int(x) for x in LaunchConfiguration("levels").perform(context).split(",")]
     scenario = config / "scenarios" / (LaunchConfiguration("scenario").perform(context) + ".yaml")
     common = load(config / "common.yaml", "/**")
     planner = load(config / "planner.yaml", "planner_node")
     commander = load(config / "commander.yaml", "commander_node")
-    first = {k: common[k][:level] for k in ["drone_names", "origin_topics", "pose_topics"]}
-    own = lambda name: [str(config / "common.yaml"), str(config / name), first, SIM_TIME]  # noqa: E731
+    own = lambda name: [str(config / "common.yaml"), str(config / name), SIM_TIME]  # noqa: E731
 
     # crazyflies.yaml of the sim server, from the scenario's origins (the one place they live)
     flat = load(scenario, "scenario_node")["origins"]
     robots = {name: {"enabled": True, "initial_position": flat[3 * i:3 * i + 3], "type": "cf21"}
-              for i, name in enumerate(first["drone_names"])}
+              for i, name in enumerate(common["drone_names"])}
     crazyflies = {"fileversion": 3, "robots": robots, "robot_types": {"cf21": {"connection": "crazyflie"}}}
     urdf = Path(get_package_share_directory("crazyflie_description")) / "urdf" / "crazyflie_description.urdf"
     server = [crazyflies, str(config / "sim" / "server.yaml"), {"robot_description": urdf.read_text()}]
@@ -45,14 +46,15 @@ def nodes(context):
         Node(package="crazyflie_sim", executable="crazyflie_server", name="crazyflie_server", output="screen",
              emulate_tty=True, parameters=server),
         Node(package="krazy8_sim", executable="scenario_node",
-             parameters=[str(config / "common.yaml"), str(scenario), first, SIM_TIME]),
+             parameters=[str(config / "common.yaml"), str(scenario), SIM_TIME]),
         Node(package="krazy8_sim", executable="sim_pose_node", parameters=own("sim_pose.yaml")),
         Node(package="krazy8_control", executable="planner_node",
-             parameters=[str(config / "common.yaml"), str(config / "planner.yaml"), first, SIM_TIME]),
+             parameters=[str(config / "common.yaml"), str(config / "planner.yaml"), SIM_TIME]),
         Node(package="krazy8_control", executable="follower_node", output="screen", parameters=own("follower.yaml")),
         Node(package="krazy8_control", executable="commander_node", output="screen",
              parameters=own("commander.yaml") + [{"takeoff_height": planner["takeoff_height"]}]),
-        Node(package="krazy8_control", executable="mission_node", output="screen", parameters=own("mission.yaml")),
+        Node(package="krazy8_control", executable="mission_node", output="screen",
+             parameters=own("mission.yaml") + [{"levels": levels}]),
         Node(package="krazy8_control", executable="safety_node", output="screen",
              parameters=own("safety.yaml") + [{k: planner[k] for k in PLANNER_VALUES_IN_WORLD_VIEW},
                                               {k: commander[k] for k in COMMANDER_VALUES_IN_SAFETY}]),
@@ -64,7 +66,7 @@ def nodes(context):
 
 
 def generate_launch_description():
-    return LaunchDescription([DeclareLaunchArgument("level", default_value="3"),
-                              DeclareLaunchArgument("scenario", default_value="cross"),
+    return LaunchDescription([DeclareLaunchArgument("levels", default_value="1,2,3"),
+                              DeclareLaunchArgument("scenario", default_value="moving"),
                               DeclareLaunchArgument("rviz", default_value="true"),
                               OpaqueFunction(function=nodes)])
