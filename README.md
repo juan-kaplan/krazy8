@@ -34,7 +34,7 @@ A plan that breaks any rule is rejected with a readable reason and nothing is pu
 | Plan generation and rule checks | Works. 48 unit tests, 0 violations for 1, 2 and 3 drones. |
 | Plot and GIF tools | Work. |
 | Planner node (`/krazy8/make_plan`, `/krazy8/plan`) | Works, run with the scenario node. |
-| Scenario node (window, origins and goal as poses) | Works. |
+| Scenario node (window and goal as poses; the drones' origins are their own start poses) | Works. |
 | Simulated takeoff and landing | Works: `sim.launch.py` flies 1 to 3 drones in Crazyswarm2's sim (hover about 2 mm off the target). |
 | Commander (takeoff, streaming, land, mission-lost, setpoints-lost and safety landing) | Works. |
 | Mission (plan check, takeoff, replan from the hover points, outbound, hold, return, land) | Works in the sim for 1 to 3 drones. |
@@ -162,8 +162,8 @@ ros2 launch krazy8_bringup plan.launch.py level:=3 scenario:=cross
 ```
 
 In another terminal (source the workspace first), ask for a plan. The empty request starts each drone 0.5 m above its
-origin. On `ok=True` the plan is published, latched, on `/krazy8/plan`; otherwise `violations` says why. Right after
-the launch it says `no pose yet`: the scenario has not published yet, so wait a second and call again:
+origin (its own pose on the floor, taken once it has been still for a second). On `ok=True` the plan is published, latched, on `/krazy8/plan`; otherwise `violations` says why. Right after
+the launch it says `no pose yet` or `no steady origin yet`: wait two seconds and call again:
 
 ```bash
 ros2 service call /krazy8/make_plan krazy8_msgs/srv/Plan "{}"
@@ -180,13 +180,13 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 | [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
 | [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus`, `CommanderState` and `SafetyEvent` messages. |
 | [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission, safety and world view. |
-| [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window, origins and goal as poses) and the pose publisher (TF to `PoseStamped`). |
+| [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window and goal as poses) and the mocap publisher (TF to the lab's `/poses`, a `NamedPoseArray`). |
 | [`krazy8_bringup`](krazy8_bringup) | Launch files and the configs the nodes run with. |
 
 ## Configuration
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
-  `planner.yaml` (every number the planner uses), `scenarios/` (window pose, origins and goal), one file per other node
+  `planner.yaml` (every number the planner uses), `scenarios/` (window pose, start positions and goal), `lab.example/` (values that differ in the lab), one file per other node
   (`commander.yaml`, `follower.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
   `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
@@ -207,28 +207,28 @@ only reads, apart from the backup landing when the commander is gone):
 
 ```mermaid
 flowchart LR
-    SC[scenario_node] -->|"/window/pose, /goal/pose, /cfN/origin"| P[planner_node]
+    SC[scenario_node] -->|"/vrpn_mocap/ventana1/pose, /goal/pose"| P[planner_node]
     SIM[crazyflie_sim server] -->|TF world to cfN| SP[sim_pose_node]
-    SP -->|/cfN/pose| CMD[commander_node]
-    SP -->|/cfN/pose| M[mission_node]
-    SP -->|/cfN/pose| WV[world_view_node]
-    SC -->|/cfN/origin| CMD
-    SC -->|/window/pose| WV
+    SP -->|/poses| P
+    SP -->|/poses| CMD[commander_node]
+    SP -->|/poses| M[mission_node]
+    SP -->|/poses| WV[world_view_node]
+    SC -->|/vrpn_mocap/ventana1/pose| WV
     M -->|"service /krazy8/make_plan"| P
     P -->|"/krazy8/plan (latched)"| WV
     P -->|"/krazy8/plan (latched)"| F
     M -->|"action /krazy8/set_mode"| CMD
     M -->|"action /krazy8/follow"| F[follower_node]
     F -->|"/krazy8/follower_status (latched)"| M
-    SP -->|/cfN/pose| F
+    SP -->|/poses| F
     F -->|/krazy8/setpoints| CMD
     M -->|/krazy8/mission_heartbeat| CMD
     CMD -->|"/krazy8/commander_state (latched)"| M
     CMD -->|"services /cfN/takeoff, /cfN/land, /cfN/notify_setpoints_stop"| SIM
     CMD -->|"/cfN/cmd_full_state (while STREAMING)"| SIM
     WV -->|/krazy8/world_markers| RV[RViz]
-    SP -->|/cfN/pose| SAF[safety_node]
-    SC -->|/window/pose| SAF
+    SP -->|/poses| SAF[safety_node]
+    SC -->|/vrpn_mocap/ventana1/pose| SAF
     F -->|/krazy8/setpoints| SAF
     CMD -->|"/krazy8/commander_state (latched)"| SAF
     CMD -->|"/krazy8/commander_state (latched)"| WV

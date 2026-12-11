@@ -15,9 +15,9 @@ def nodes(context):
     level = int(LaunchConfiguration("level").perform(context))
     scenario = config / "scenarios" / (LaunchConfiguration("scenario").perform(context) + ".yaml")
     common = yaml.safe_load((config / "common.yaml").read_text())["/**"]["ros__parameters"]
-    first = {"drone_names": common["drone_names"][:level], "origin_topics": common["origin_topics"][:level]}
+    first = {"drone_names": common["drone_names"][:level]}
     return [Node(package="krazy8_sim", executable="scenario_node", parameters=[str(config / "common.yaml"),
-                                                                                str(scenario), first]),
+                                                                                str(scenario), first, {"publish_poses": True}]),
             Node(package="krazy8_control", executable="planner_node",
                  parameters=[str(config / "common.yaml"), str(config / "planner.yaml"), first])]
 

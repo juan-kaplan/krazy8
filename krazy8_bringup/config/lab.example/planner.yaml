@@ -1,0 +1,5 @@
+# Values that differ in the lab (an overlay of planner.yaml: pass it after planner.yaml). No network details here.
+planner_node:
+  ros__parameters:
+    window_radius: 0.2286       # r_v: the radius that another group's README gives for the lab's window; not measured by us, confirm with course staff
+    window_normal_axis: x       # the lab's ventana1 body: its local x is the wall normal (B7: the drones crossed along it, cosine 0.999)

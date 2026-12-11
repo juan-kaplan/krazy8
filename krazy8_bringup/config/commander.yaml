@@ -7,10 +7,11 @@ commander_node:
     takeoff_tolerance: 0.05  # a drone is at its hover point within this distance
     settle_time: 1.0         # all drones at their hover point this long: takeoff done
     takeoff_timeout: 20.0
-    land_height: 0.02        # the firmware cuts the motors when it gets here
+    land_height: 0.0         # m above the drone's origin z: land there, as the lab does (its floor z is 0.05-0.075, never 0)
     land_duration: 2.0
-    landed_margin: 0.03      # landed means z <= land_height + this
+    landed_margin: 0.03      # landed means z <= origin z + land_height + this
     landed_time: 1.0         # landed this long: landing done
     land_timeout: 20.0
     setpoint_timeout: 0.3    # STREAMING: no setpoint for this long lands everyone (setpoints_lost); also how old the first one may be
     remain_valid_millisecs: 100   # notify_setpoints_stop: how long the drone keeps trusting the last setpoint
+    notify_wait: 0.3         # s: land after the notify answers, or after this long if it does not (a landing is never held back)

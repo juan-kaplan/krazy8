@@ -1,4 +1,5 @@
 sim_pose_node:
   ros__parameters:
     world_frame: world
+    poses_frame: mocap   # the frame_id of the lab's /poses
     pose_rate: 50.0   # Hz (the lab's mocap gives about 120 Hz)

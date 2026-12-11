@@ -3,7 +3,10 @@
 /**:
   ros__parameters:
     drone_names: [cf1, cf2, cf3]
-    window_topic: /window/pose
-    origin_topics: [/cf1/origin, /cf2/origin, /cf3/origin]
+    window_topic: /vrpn_mocap/ventana1/pose   # the lab's mocap body of the window (PoseStamped, 120 Hz); the sim scenario publishes it here too
     goal_topic: /goal/pose
-    pose_topics: [/cf1/pose, /cf2/pose, /cf3/pose]   # measured pose of each drone
+    poses_topic: /poses   # the lab's mocap (NamedPoseArray, best effort, ~120 Hz): a body per drone, named like it; the sim publishes it too
+    # A drone's origin: its own pose on the floor before its first takeoff (the lab has no origin topic)
+    origin_window: 1.0        # s of poses averaged (a parked drone's pose is steady to 0.1 mm)
+    origin_max_motion: 0.003  # m: no axis moved more than this in the window (parked: 0.0004 m), else no origin yet
+    origin_max_height: 0.15   # m: a drone higher than this is in the air, not on its pad (the lab's pads sit at z 0.05-0.075)

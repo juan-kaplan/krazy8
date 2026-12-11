@@ -1,4 +1,4 @@
-"""The whole sim flight: Crazyswarm2's sim server, the scenario, the planner, the pose publisher, the follower, the
+"""The whole sim flight: Crazyswarm2's sim server, the scenario, the planner, the mocap pose publisher, the follower, the
 commander, the mission, the safety node and the world view, and RViz. Every drone of common.yaml exists; the mission
 flies the levels in a row, level N with the first N drones.
 Arguments: levels:=1,2,3 (the levels to fly, in order; a single one such as 2 flies just that), scenario:=moving|cross|
@@ -17,7 +17,7 @@ from launch_ros.actions import Node
 SIM_TIME = {"use_sim_time": True}  # the sim steps free of wall time and publishes /clock
 PLANNER_VALUES_IN_WORLD_VIEW = ["room_min", "room_max", "wall_thickness", "window_radius", "drone_radius",
                                 "window_normal_axis", "min_normal_horizontal"]  # the safety node takes the same ones
-COMMANDER_VALUES_IN_SAFETY = ["land_height", "land_duration", "remain_valid_millisecs"]  # its backup lands like the commander
+COMMANDER_VALUES_IN_SAFETY = ["land_height", "land_duration", "remain_valid_millisecs", "notify_wait"]  # its backup lands like the commander
 
 
 def load(path, node):
@@ -34,8 +34,8 @@ def nodes(context):
     commander = load(config / "commander.yaml", "commander_node")
     own = lambda name: [str(config / "common.yaml"), str(config / name), SIM_TIME]  # noqa: E731
 
-    # crazyflies.yaml of the sim server, from the scenario's origins (the one place they live)
-    flat = load(scenario, "scenario_node")["origins"]
+    # crazyflies.yaml of the sim server, from the scenario's start positions (the one place they live)
+    flat = load(scenario, "scenario_node")["start_positions"]
     robots = {name: {"enabled": True, "initial_position": flat[3 * i:3 * i + 3], "type": "cf21"}
               for i, name in enumerate(common["drone_names"])}
     crazyflies = {"fileversion": 3, "robots": robots, "robot_types": {"cf21": {"connection": "crazyflie"}}}

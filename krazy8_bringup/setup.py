@@ -14,6 +14,7 @@ setup(
         ('share/' + package_name + '/config', glob('config/*.yaml')),
         ('share/' + package_name + '/config/scenarios', glob('config/scenarios/*.yaml')),
         ('share/' + package_name + '/config/sim', glob('config/sim/*.yaml')),
+        ('share/' + package_name + '/config/lab.example', glob('config/lab.example/*.yaml')),
         ('share/' + package_name + '/config/rviz', glob('config/rviz/*.rviz')),
         ('share/' + package_name + '/launch', glob('launch/*.py')),
     ],
