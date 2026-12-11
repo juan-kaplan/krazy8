@@ -3,7 +3,7 @@
 Topic /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local) in: the plan to fly. It is accepted when its
 drone_names are some of ours and its labels hold one run of hold_label; the plan then rests at its first sample and
 the drones of the plan are the ones followed and streamed (the others are ignored).
-Topics in: pose_topics (geometry_msgs/PoseStamped, best effort), one per drone in the order of drone_names.
+Topics in: poses_topic (motion_capture_tracking_interfaces/NamedPoseArray, best effort), a body per drone named like it.
 Topic /krazy8/setpoints (krazy8_msgs/Setpoints): every 1 / stream_rate s the whole time it has a plan: the reference
 at plan time tau. Between Follow goals tau does not move and the velocity and acceleration are zero, so the drones
 are held at rest at the end of the last segment (the plan is at rest there).
@@ -16,14 +16,14 @@ arrive_tolerance of the last sample for arrive_time. It fails after the segment'
 Clock: one tau for all drones. A drone's lag is tau minus the plan time of the sample nearest to its measured
 position, searched search_window s around tau. s falls from 1 at lag_start to min_rate at lag_full (the largest lag),
 changes by at most rate_slew per second, and the streamed velocity and acceleration are scaled to match (follow.py).
-Parameters: drone_names, pose_topics, frame_id (of the setpoints), hold_label, stream_rate, status_rate (Hz),
+Parameters: drone_names, poses_topic, frame_id (of the setpoints), hold_label, stream_rate, status_rate (Hz),
 search_window, lag_start, lag_full, arrive_time, arrive_timeout (s), min_rate, rate_slew (1/s), arrive_tolerance (m).
 All times are in node (sim) time. The action runs in its own thread; the stream timer moves the goal on.
 """
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import Point, PoseStamped, Vector3
+from geometry_msgs.msg import Point, Vector3
 from krazy8_msgs.action import Follow
 from krazy8_msgs.msg import FollowerStatus, Setpoints, Trajectory
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
@@ -37,6 +37,7 @@ from .follow import lag, rate_from_lag, sample, scale, segments, slew
 from .hold import held, held_since
 from .job import Job
 from .plan_msg import msg_to_plan
+from .pose_input import PoseInput
 
 D, S, SA = Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.STRING_ARRAY
 
@@ -44,15 +45,13 @@ D, S, SA = Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.STRING_A
 class FollowerNode(Node):
     def __init__(self):
         super().__init__("follower_node")
-        params = [("drone_names", SA), ("pose_topics", SA), ("frame_id", S), ("hold_label", S), ("stream_rate", D),
+        params = [("drone_names", SA), ("poses_topic", S), ("frame_id", S), ("hold_label", S), ("stream_rate", D),
                   ("status_rate", D), ("search_window", D), ("lag_start", D), ("lag_full", D), ("min_rate", D),
                   ("rate_slew", D), ("arrive_tolerance", D), ("arrive_time", D), ("arrive_timeout", D)]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
         self.names = list(self.p["drone_names"])
-        if len(self.p["pose_topics"]) != len(self.names):
-            raise ValueError("pose_topics needs one topic per drone")
         self.drones = []  # the drones of the plan it holds
         self.plan = None  # the plan it holds (krazy8_core Plan), its id, sample period and segment bounds
         self.plan_id, self.dt, self.bounds = 0, 0.0, ()
@@ -62,10 +61,8 @@ class FollowerNode(Node):
         self.job = None
         self.last = None  # node time of the previous tick
         self.poses = {}  # drone name -> latest measured position
-        best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
-        for name, topic in zip(self.names, self.p["pose_topics"]):
-            self.create_subscription(PoseStamped, topic, lambda msg, name=name: self.poses.update(
-                {name: np.array([msg.pose.position.x, msg.pose.position.y, msg.pose.position.z])}), best_effort)
+        PoseInput(self, self.p["poses_topic"], self.names, lambda name, msg: self.poses.update(
+            {name: np.array([msg.pose.position.x, msg.pose.position.y, msg.pose.position.z])}))
         latched = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
                              durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Trajectory, "/krazy8/plan", self.on_plan, latched)
@@ -203,7 +200,10 @@ def main():
         if rclpy.ok():
             raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
     finally:
-        rclpy.try_shutdown()  # Ctrl-C may have shut the context down in another thread already
+        try:
+            rclpy.try_shutdown()  # Ctrl-C may have shut the context down in another thread already
+        except RuntimeError:
+            pass  # rclpy's own check races with that thread: it is shut down either way
 
 
 if __name__ == "__main__":

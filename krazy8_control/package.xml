@@ -14,6 +14,7 @@
   <depend>visualization_msgs</depend>
   <depend>crazyflie_interfaces</depend>
   <depend>krazy8_msgs</depend>
+  <depend>motion_capture_tracking_interfaces</depend>
   <depend>krazy8_core</depend>
   <exec_depend>python3-numpy</exec_depend>
   <test_depend>python3-pytest</test_depend>

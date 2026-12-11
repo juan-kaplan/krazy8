@@ -15,18 +15,17 @@ level (in BETWEEN the next one) and its drones. Service /krazy8/next_level (std_
 next level, otherwise it is refused.
 
 Topic /krazy8/mission_heartbeat (std_msgs/Empty): every 1 / heartbeat_rate s, the whole time.
-Topics in: pose_topics (geometry_msgs/PoseStamped, best effort; the latest position of each is kept),
+Topics in: poses_topic (NamedPoseArray, best effort; the latest position of each drone is kept),
 /krazy8/commander_state (krazy8_msgs/CommanderState), /krazy8/follower_status (krazy8_msgs/FollowerStatus).
 Service called: /krazy8/make_plan (krazy8_msgs/Plan). Actions called: /krazy8/set_mode (krazy8_msgs/SetMode) and
 /krazy8/follow (krazy8_msgs/Follow).
-Parameters: drone_names, pose_topics (in the order of drone_names), levels (the levels to fly, in order, each the
+Parameters: drone_names, poses_topic, levels (the levels to fly, in order, each the
 number of drones), next_level_wait (s in BETWEEN before the next level starts by itself; 0: wait for the service),
 heartbeat_rate (Hz), tick_rate (Hz, the state machine), ready_timeout (s, how long STREAM waits for the follower). Times are in node (sim) time; the node waits
 for /clock because its timers run on it.
 """
 
 import rclpy
-from geometry_msgs.msg import PoseStamped
 from krazy8_msgs.action import Follow, SetMode
 from krazy8_msgs.msg import CommanderState, FollowerStatus, MissionStatus
 from krazy8_msgs.srv import Plan
@@ -38,7 +37,10 @@ from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
 from std_msgs.msg import Empty
 from std_srvs.srv import Trigger
 
-D, SA, IA = Parameter.Type.DOUBLE, Parameter.Type.STRING_ARRAY, Parameter.Type.INTEGER_ARRAY
+from .pose_input import PoseInput
+
+D, S, SA, IA = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.STRING_ARRAY,
+                Parameter.Type.INTEGER_ARRAY)
 MODES = {"TAKEOFF": (SetMode.Goal.TAKEOFF, "REPLAN"), "STREAM": (SetMode.Goal.STREAM, "OUTBOUND"),
          "LAND": (SetMode.Goal.LAND, "BETWEEN")}  # state -> (commander mode to ask for, state when it is done)
 SEGMENTS = {"OUTBOUND": (Follow.Goal.OUTBOUND, "HOLD"), "HOLD": (Follow.Goal.HOLD, "RETURN"),
@@ -53,7 +55,7 @@ def level_drones(names, level):
 class MissionNode(Node):
     def __init__(self):
         super().__init__("mission_node")
-        params = [("drone_names", SA), ("pose_topics", SA), ("levels", IA), ("next_level_wait", D),
+        params = [("drone_names", SA), ("poses_topic", S), ("levels", IA), ("next_level_wait", D),
                   ("heartbeat_rate", D), ("tick_rate", D), ("ready_timeout", D)]
         for name, type_ in params:
             self.declare_parameter(name, type_)
@@ -65,11 +67,9 @@ class MissionNode(Node):
         self.plan_id = 0  # the plan that is flown: the replanned one
         self.commander = None  # latest CommanderState
         self.follower = None  # latest FollowerStatus
-        self.poses = {}  # pose topic -> latest position
-        best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
-        for topic in self.p["pose_topics"]:
-            self.create_subscription(PoseStamped, topic, lambda msg, topic=topic: self.poses.update(
-                {topic: msg.pose.position}), best_effort)
+        self.poses = {}  # drone name -> latest position
+        PoseInput(self, self.p["poses_topic"], self.p["drone_names"], lambda name, msg: self.poses.update(
+            {name: msg.pose.position}))
         latched = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
                              durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_commander, latched)
@@ -124,13 +124,13 @@ class MissionNode(Node):
             return
         if self.state in ("IDLE", "PLANNING"):
             ready = (self.commander is not None and self.set_mode.server_is_ready() and self.follow.server_is_ready()
-                     and self.plan.service_is_ready() and all(t in self.poses for t in self.pose_topics()))
+                     and self.plan.service_is_ready() and all(n in self.poses for n in self.drones()))
             if ready:
                 if self.state == "IDLE":
                     self.go("PLANNING")
                 self.request_plan([])
         elif self.state == "REPLAN":
-            self.request_plan([self.poses[t] for t in self.pose_topics()])  # where the drones are now
+            self.request_plan([self.poses[n] for n in self.drones()])  # where the drones are now
         elif self.state == "BETWEEN":
             if self.p["next_level_wait"] > 0 and self.now() - self.entered >= self.p["next_level_wait"]:
                 self.go("PLANNING")
@@ -148,10 +148,6 @@ class MissionNode(Node):
             self.follow.send_goal_async(Follow.Goal(plan_id=self.plan_id, segment=segment)).add_done_callback(
                 lambda f: self.on_goal(f, next_state))
 
-    def pose_topics(self):
-        """The pose topics of the current level's drones."""
-        return self.p["pose_topics"][:len(self.drones())]
-
     def request_plan(self, starts):
         self.busy = True
         self.plan.call_async(Plan.Request(drone_names=self.drones(), starts=starts)).add_done_callback(self.on_plan)
@@ -162,8 +158,9 @@ class MissionNode(Node):
             self.get_logger().info(f"mission: plan {response.plan_id} accepted")
             self.plan_id = response.plan_id
             self.go("TAKEOFF" if self.state == "PLANNING" else "STREAM")
-        elif self.state == "PLANNING" and all(v.startswith("no pose yet") for v in response.violations):
-            self.busy = False  # the scenario has not published yet: ask again
+        elif self.state == "PLANNING" and all(v.startswith(("no pose yet", "no steady origin yet")) for v in
+                                                  response.violations):
+            self.busy = False  # the scenario has not published yet, or the drones have not stood still long enough: ask again
         else:
             for v in response.violations:
                 self.get_logger().error(f"mission: refused: {v}")

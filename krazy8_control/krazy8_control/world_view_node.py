@@ -1,12 +1,12 @@
 """World view: draws the room, the wall with its window, the plan and the drones as RViz markers. It reads only the
 shared topics, so it works the same in the sim and in the lab.
 
-Inputs: window_topic and pose_topics (geometry_msgs/PoseStamped, best effort; the latest of each is kept),
+Inputs: window_topic (PoseStamped) and poses_topic (NamedPoseArray), both best effort; the latest of each is kept,
 /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local), /krazy8/commander_state (krazy8_msgs/CommanderState,
 reliable, transient local): while any drone is EMERGENCY the reason is shown as a big text above the room.
 Topic /krazy8/world_markers (visualization_msgs/MarkerArray), every 1 / publish_rate s. The wall is drawn across
 the room's projection on the wall plane (not clipped to the room when the wall is rotated).
-Parameters: drone_names, pose_topics, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
+Parameters: drone_names, poses_topic, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
 window_normal_axis, min_normal_horizontal (the planner's values), frame_id, publish_rate, room_color, wall_color,
 window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position, emergency_text_height (m), emergency_text_width (characters per line), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
 (r, g, b per drone), drone_alpha.
@@ -25,6 +25,8 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
 from visualization_msgs.msg import Marker, MarkerArray
+
+from .pose_input import PoseInput
 
 D, S, DA, SA, I, B = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.DOUBLE_ARRAY,
                       Parameter.Type.STRING_ARRAY, Parameter.Type.INTEGER, Parameter.Type.BOOL)
@@ -55,7 +57,7 @@ def wall_triangles(u0, u1, v0, v1, radius, segments):
 class WorldViewNode(Node):
     def __init__(self):
         super().__init__("world_view_node")
-        params = [("drone_names", SA), ("pose_topics", SA), ("window_topic", S), ("room_min", DA),
+        params = [("drone_names", SA), ("poses_topic", S), ("window_topic", S), ("room_min", DA),
                   ("room_max", DA), ("wall_thickness", D), ("window_radius", D), ("drone_radius", D),
                   ("window_normal_axis", S), ("min_normal_horizontal", D), ("frame_id", S),
                   ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
@@ -66,18 +68,18 @@ class WorldViewNode(Node):
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
         n = len(self.p["drone_names"])
-        if len(self.p["pose_topics"]) != n or len(self.p["drone_colors"]) < 3 * n:
-            raise ValueError("pose_topics needs one topic per drone and drone_colors 3 values per drone")
+        if len(self.p["drone_colors"]) < 3 * n:
+            raise ValueError("drone_colors needs 3 values per drone")
         if self.p["wall_segments"] % 4:
             raise ValueError("wall_segments must be a multiple of 4")
-        self.latest = {}  # topic -> latest PoseStamped
+        self.latest = {}  # "window" or a drone name -> latest PoseStamped
         self.plan = None
         self.reason = None  # the commander's reason while a drone is in EMERGENCY, else None
         self.plan_lines = 0  # plan markers drawn last time, so a shorter plan can delete the extra ones
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
-        for topic in [self.p["window_topic"]] + list(self.p["pose_topics"]):
-            self.create_subscription(PoseStamped, topic, lambda msg, topic=topic: self.latest.update({topic: msg}),
-                                     best_effort)
+        self.create_subscription(PoseStamped, self.p["window_topic"], lambda msg: self.latest.update({"window": msg}),
+                                 best_effort)
+        PoseInput(self, self.p["poses_topic"], self.p["drone_names"], lambda name, msg: self.latest.update({name: msg}))
         self.create_subscription(Trajectory, "/krazy8/plan", lambda msg: setattr(self, "plan", msg), QoSProfile(
             depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_state, QoSProfile(
@@ -105,15 +107,15 @@ class WorldViewNode(Node):
         room = self.marker(0, Marker.LINE_LIST, self.p["room_color"], (w, 0.0, 0.0))
         room.points = points([c for a, b in itertools.combinations(corners, 2) if np.sum(a != b) == 1 for c in (a, b)])
         markers = [room]
-        if self.p["window_topic"] in self.latest:
-            markers += self.wall_markers(self.latest[self.p["window_topic"]].pose, corners)
+        if "window" in self.latest:
+            markers += self.wall_markers(self.latest["window"].pose, corners)
         if self.plan is not None:
             markers += self.plan_markers()
-        for i, topic in enumerate(self.p["pose_topics"]):
-            if topic in self.latest:
+        for i, name in enumerate(self.p["drone_names"]):
+            if name in self.latest:
                 m = self.marker(10 + i, Marker.SPHERE, [*self.p["drone_colors"][3 * i:3 * i + 3], self.p["drone_alpha"]],
                                 [2 * self.p["drone_radius"]] * 3)
-                m.pose.position = self.latest[topic].pose.position
+                m.pose.position = self.latest[name].pose.position
                 markers.append(m)
         markers.append(self.reason_marker())
         self.pub.publish(MarkerArray(markers=markers))
