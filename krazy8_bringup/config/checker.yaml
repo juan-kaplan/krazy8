@@ -1,0 +1,42 @@
+# What the requirements checker runs with (krazy8_sim). Run it next to the sim launch, before the drones take off:
+#   ros2 run krazy8_sim requirements_checker --ros-args --params-file <share>/config/common.yaml --params-file <share>/config/checker.yaml
+# (common.yaml gives the drone names, topics and origin filter, the same ones the planner uses.) Lengths in m, times in s.
+# The geometry values repeat planner.yaml and the limits repeat the assignment: change them together
+# (a test compares them). Exit code 0 only if every rule passed in every level.
+requirements_checker:
+  ros__parameters:
+    use_sim_time: true          # the sim publishes /clock; set false for a run without it
+    hold_label: hold            # the plan's label for the hold (follower.yaml)
+    finish_delay: 1.0           # s after DONE or ABORTED before the verdict (a late safety event still counts)
+    out_dir: ~/.ros/krazy8_checks   # the CSV goes here, never in the repo
+    # Room, assignment 2.1 (same as planner.yaml)
+    room_min: [-2.0, -2.0, 0.0]
+    room_max: [2.0, 2.0, 2.0]
+    room_tolerance: 0.0         # m outside the box that still passes; the pads are well inside
+    # Minimum height, assignment 3.3: absolute z of a flying drone, outside takeoff and landing
+    min_height: 0.50
+    min_height_tolerance: 0.0   # m; hover is planned at 0.52 above the pad (Juan, 2026-12-07)
+    # Wall and window, assignment 2.2-2.3 (same as planner.yaml; the guesses stay guesses)
+    wall_thickness: 0.10        # dP
+    window_radius: 0.30         # r_v
+    wall_clearance: 0.30        # D_P: within thickness/2 + this of the wall plane a drone must be inside the opening
+    window_normal_axis: x
+    min_normal_horizontal: 0.9
+    drone_radius: 0.07          # the crossing point must be within window_radius - drone_radius of the window axis
+    # Separation, assignment 3.2.4 and 4.2
+    min_separation: 0.15
+    formation_min: 0.25
+    formation_max: 0.30
+    formation_grace: 0.5        # s at each end of a formation run where the band is not checked: the follower lags the plan by up to this
+    downwash_radius: 0.15       # (same as planner.yaml) horizontal distance under which ...
+    downwash_dz: 0.10           # ... a drone more than this lower is below another
+    # Hold, assignment 3.1.3
+    hold_time: 2.0
+    hold_tolerance: 0.05        # group centre within this of the goal: the follower's arrive_tolerance (follower.yaml)
+    # The way back, assignment 3.1.4-3.1.5: a point 0.50 m above ORIGEN when RETURN ends, then landed on ORIGEN
+    way_back_height: 0.50
+    way_back_tolerance: 0.07    # 3D distance to that point: our hover is 0.52 (0.02 up) plus the follower's arrive_tolerance 0.05
+    landing_xy_tolerance: 0.10  # horizontal; the lab bags landed within 1-4.3 cm, the sim within 1 mm (B6/B7); 0.10 is home_max_offset
+    landing_z_tolerance: 0.05   # m above ORIGEN z when landing ends (the commander calls it landed at 0.03)
+    # No pose gap, assignment 3.2.3
+    pose_timeout: 0.2

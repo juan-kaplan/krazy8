@@ -173,6 +173,30 @@ ros2 service call /krazy8/make_plan krazy8_msgs/srv/Plan "{drone_names: [cf1, cf
 ros2 topic echo --once /krazy8/plan --field plan_id
 ```
 
+## Checking the requirements
+
+`requirements_checker` (in `krazy8_sim`) watches a whole run on the measured poses, not on the plan, and when the
+mission reaches `DONE` or `ABORTED` prints a PASS/FAIL table per level, writes a CSV (one row per level and rule) and
+exits 0 if every rule passed in every level, 1 otherwise (also 1 on Ctrl-C before the end: the run was not finished).
+It never uses the planner's own checks. Start it before the drones take off (their homes are the first steady poses),
+next to the sim (one shell each, same `ROS_DOMAIN_ID`):
+
+```bash
+ros2 launch krazy8_bringup sim.launch.py rviz:=false
+```
+
+```bash
+cfg=$(ros2 pkg prefix krazy8_bringup)/share/krazy8_bringup/config
+ros2 run krazy8_sim requirements_checker --ros-args --params-file $cfg/common.yaml --params-file $cfg/checker.yaml
+```
+
+Rules per level: room, minimum height (outside takeoff and landing), the wall (inside the wall's slab a drone must be
+within the window opening; "no crossing needed" when goal and ORIGEN share a side), separation, the formation band
+(only while the plan's label is `formation` or `hold`), downwash, the 2 s hold, the way back (0.50 m above ORIGEN) and
+the landing on ORIGEN, no pose gap, no safety event or EMERGENCY, and the level reaching its end. Every limit is in
+[`config/checker.yaml`](krazy8_bringup/config/checker.yaml) with where it comes from. The CSV goes to
+`out_dir` (default `~/.ros/krazy8_checks/`). Use `use_sim_time: false` in the yaml for a run without `/clock`.
+
 ## Flying in the lab
 
 Flights only in assigned slots with a teacher. The lab runs Crazyswarm2 and the mocap on its ground station; we run
@@ -251,14 +275,14 @@ ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.8,0.0,1.
 | [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
 | [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus`, `CommanderState` and `SafetyEvent` messages. |
 | [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission, safety and world view. |
-| [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window and goal as poses) and the mocap publisher (TF to the lab's `/poses`, a `NamedPoseArray`). |
+| [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window and goal as poses), the mocap publisher (TF to the lab's `/poses`, a `NamedPoseArray`) and the requirements checker. |
 | [`krazy8_bringup`](krazy8_bringup) | Launch files and the configs the nodes run with. |
 
 ## Configuration
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
   `planner.yaml` (every number the planner uses), `scenarios/` (window pose, start positions and goal), `lab.example/` (values that differ in the lab), one file per other node
-  (`commander.yaml`, `follower.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
+  (`checker.yaml`, `commander.yaml`, `follower.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
   `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
   hard-coded in the nodes.
