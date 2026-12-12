@@ -104,7 +104,27 @@ the sim, 0 = wait for a person, as in the lab). In another terminal:
 ```bash
 ros2 service call /krazy8/next_level std_srvs/srv/Trigger
 ```
-Starts the next level now: `success=True`. Outside `BETWEEN`: `success=False, message='not between levels ...'`.
+Starts the next level now: `success=True`. Outside `BETWEEN` (and `WAIT_GOAL`): `success=False, message='not between
+levels ...'`.
+
+The goal clicked in RViz, as in the lab (`goal:=rviz`, needs RViz):
+
+```bash
+ros2 launch krazy8_bringup sim.launch.py levels:=1 goal:=rviz
+```
+The scenario's window and starts, not its goal: the mission logs `IDLE -> WAIT_GOAL (click 2D Goal Pose in RViz)` and
+waits, drones on the floor; RViz shows `WAIT_GOAL, level 1` above the room and the green floor rectangle where a goal
+may go. In RViz pick **2D Goal Pose** and click on the floor: the level starts (`goal_click_node: goal (x, y, 1.00) from a
+click`). Without a screen, the same message RViz sends, in another terminal:
+
+```bash
+ros2 topic pub --once -w 1 /goal_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: world}, pose: {position: {x: 1.7, y: 0.0, z: 0.0}}}"
+```
+A click while the mission waits (`WAIT_GOAL`, or `BETWEEN` after a level) sets the goal at `goal_height` 1.0 m
+(`goal_click.yaml`) and starts the level. A goal the planner refuses (x 1.95: `mission: refused: room ...`) puts the
+mission back in `WAIT_GOAL`; nobody takes off. Any other time: `click (...) ignored: the mission is HOLD, not waiting
+for a goal`. With `goal:=rviz` `BETWEEN` waits for a click (or `next_level`, which keeps the last goal), whatever
+`next_level_wait` says.
 
 ## Plans without flying
 
@@ -146,7 +166,7 @@ In another terminal (same domain) while a sim or lab launch runs.
 ```bash
 ros2 topic echo /krazy8/mission_status
 ```
-The mission's state on every change (`IDLE`, `PLANNING`, `TAKEOFF`, `REPLAN`, `STREAM`, `OUTBOUND`, `HOLD`, `RETURN`,
+The mission's state on every change (`IDLE`, `WAIT_GOAL` with `goal:=rviz`, `PLANNING`, `TAKEOFF`, `REPLAN`, `STREAM`, `OUTBOUND`, `HOLD`, `RETURN`,
 `LAND`, `BETWEEN`, `DONE`, `ABORTED`), the level and its drones.
 
 ```bash
@@ -255,6 +275,13 @@ ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.
 ```
 The lab launch with no lab and no poses (overlay `lab.example`): every node starts, the goal is logged, the mission
 stays in `IDLE`. Ctrl-C ends it.
+
+```bash
+ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=rviz
+```
+The lab's way: RViz opens, `goal_click_node` starts instead of `goal_node`, and once the poses arrive the mission waits
+in `WAIT_GOAL` for a click on 2D Goal Pose. With no lab it stays in `IDLE` (no poses). `goal:=rviz rviz:=false` is
+refused at launch.
 
 The bag replay dry run (README, "Lab dry run without drones"): the real window bag in one terminal, our nodes on wall
 time in another.

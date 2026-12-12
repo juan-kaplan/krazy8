@@ -14,7 +14,9 @@ cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/con
 Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in at the lab:
 - `planner.yaml`: `window_radius` (0.2286 is another group's number, not measured) and `window_normal_axis` (x).
 - `common.yaml`: `drone_names` (the drones the lab gives us, in order; or pass `drones:=` at launch).
-- the goal: `goal:=x,y,z` at launch (level-3 goals must be within 1.76 m of the centre in x and y).
+- the goal: clicked in RViz at the slot (`goal:=rviz`, step 4); its height is `goal_height` 1.0 m
+  (`config/goal_click.yaml`; to change it, a `goal_click.yaml` with a `goal_click_node` section in `config/lab/`).
+  Level-3 goals must be within 1.76 m of the centre in x and y (RViz draws the box).
 
 ## At the slot
 
@@ -33,18 +35,23 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ros2 service list | grep -E "cf[0-9]+/(takeoff|land|notify_setpoints_stop)"   # one of each per drone
    ros2 topic info -v /cf3/cmd_full_state                # only the lab's subscriber; we are the only publisher
    ```
-4. **Launch** (level N flies the first N drones listed; `rviz:=false` without a screen):
+4. **Launch** (level N flies the first N drones listed; RViz opens):
    ```bash
-   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1 goal:=1.7,0.0,1.0 \
+   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1 goal:=rviz \
        lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
    ```
-5. **Read the log before the takeoff:** the window the planner read and `start / home: ...` per drone. If it prints
-   `no pose yet`, `no steady origin yet` or `no takeoff service yet`, the mission ends `ABORTED` without moving.
-6. **Between levels** (`BETWEEN`, drones on the floor): move the window, then
-   ```bash
-   ros2 service call /krazy8/next_level std_srvs/srv/Trigger
-   ```
-   and `levels:=1,2,3` runs all three.
+   **Wait for `WAIT_GOAL`**: the log says `mission: IDLE -> WAIT_GOAL`, RViz shows `WAIT_GOAL, level 1` above
+   the room. Nothing takes off yet.
+5. **Click the goal:** in RViz pick **2D Goal Pose** (toolbar) and click on the floor inside the green rectangle (for 2
+   or 3 drones, inside the inner one); the arrow's direction does not matter. The click starts the level. **Read the
+   log before the takeoff:** the window the planner read and `start / home: ...` per drone. A refused goal logs
+   `mission: refused: <reason>` and goes back to `WAIT_GOAL` without moving: click again. A click while a level plans
+   or flies is ignored (`click ... ignored`). (Without RViz: `goal:=x,y,z` and `rviz:=false`, as before: the level
+   starts at once, and `no pose yet`, `no steady origin yet` or `no takeoff service yet` end it `ABORTED` without
+   moving.)
+6. **Between levels** (`BETWEEN`, drones on the floor): move the window, then click the next goal with 2D Goal Pose
+   (or keep the last goal with `ros2 service call /krazy8/next_level std_srvs/srv/Trigger`); `levels:=1,2,3` runs all
+   three.
 7. **End:** after `DONE`, Ctrl-C. **Ctrl-C does not land anything:** never use it while a drone flies.
 8. **Emergency:** our safety node lands by itself. To land everything by hand while our nodes run, publish a safety
    event (in a terminal opened as in step 1):
@@ -67,5 +74,7 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
 ## Checked on this laptop (no lab)
 
 Build, tests, the sim mission and the lab launch without drones (`real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0
-rviz:=false lab:=<config/lab>`: nodes start, goal logged, mission in `IDLE`, Ctrl-C clean). Not checked: the lab's network,
-the real service names (stock Crazyswarm2 names are assumed), any real flight.
+rviz:=false lab:=<config/lab>`: nodes start, goal logged, mission in `IDLE`, Ctrl-C clean). `goal:=rviz` (B13): checked in
+the sim on Humble only (wait, refused click, click ignored in flight, click in `BETWEEN`), with the click sent as
+RViz's message; not on Jazzy. Not checked: the lab's network, the real service names (stock Crazyswarm2 names are
+assumed), any real flight.

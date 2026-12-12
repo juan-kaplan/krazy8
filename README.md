@@ -131,7 +131,9 @@ ros2 launch krazy8_bringup sim.launch.py
 ```
 
 `levels:=2` flies level 2 alone, `levels:=1,3` skips level 2. The scenario `moving` (the default) moves the window
-between levels; `scenario:=cross` keeps one window for all of them.
+between levels; `scenario:=cross` keeps one window for all of them. `goal:=rviz` tries the lab's way to give the goal:
+the scenario's goal is not used, the mission waits in `WAIT_GOAL` and a click on RViz's 2D Goal Pose starts each level
+(see "Flying in the lab", step 4).
 
 The level loop: every drone exists from the start; level N flies the first N and the others stay on the floor, never
 commanded. After a landing the mission is in `BETWEEN` (the drones are on the floor, the window may move: the sim's
@@ -221,7 +223,8 @@ cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/con
 ```
 
 Each file there overlays the config file of the same name (`common.yaml`: drones and topics; `planner.yaml`: window
-radius and normal axis; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: the goal).
+radius and normal axis; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: a fixed goal
+for `goal_node`; a `goal_click.yaml` there would overlay the clicked goal's height, 1.0 m).
 Every value has a comment with its source or "to confirm". The merged planner values also reach the safety node and
 the world view.
 
@@ -241,19 +244,27 @@ the world view.
    ros2 topic info -v /cf3/cmd_full_state        # only the lab's subscriber: we are the only publisher
    ```
    The drones must be on their pads and still: each drone's origin is its own pose on the pad (steady for 1 s).
-4. Launch (the drones the lab gave us, in order; a level N flies the first N; the goal is a parameter):
+4. Launch (the drones the lab gave us, in order; a level N flies the first N), then click the goal in RViz:
    ```bash
-   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=1.7,0.0,1.0 \
+   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=rviz \
        lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
    ```
-   `lab:=` defaults to the installed `lab.example`; `lab:=none` applies no overlay. `goal:=` starts `goal_node`, which
-   publishes the goal on `goal_topic` (the lab has no goal topic; if course staff name one, put it in the lab's
-   `common.yaml` and start without `goal:=`). Add `rviz:=false` without a screen.
+   RViz opens, the drones stay on the floor and the mission waits in `WAIT_GOAL` (the log says `IDLE -> WAIT_GOAL`;
+   RViz shows `WAIT_GOAL, level 1` and `click 2D Goal Pose` above the room). Pick **2D Goal Pose** in RViz's toolbar and click the goal on the
+   floor (the arrow's direction is ignored; the goal's height is `goal_height`, 1.0 m, in `goal_click.yaml`): the click
+   starts the level. Click inside the green rectangle on the floor (the room minus `room_margin`; for a level of 2 or 3
+   drones also inside the inner one, which leaves room for the formation). A goal the planner refuses is logged with
+   the reason (`mission: refused: ...`), nobody takes off and the mission waits for another click. A click at any other
+   time (planning, flying) is ignored with a log line. `goal:=rviz` needs RViz (`rviz:=true`, the default).
+   Without `goal:=rviz`: `goal:=x,y,z` starts `goal_node`, which publishes a fixed goal on `goal_topic` and the level
+   starts at once (the lab has no goal topic; if course staff name one, put it in the lab's `common.yaml` and start
+   without `goal:=`). `lab:=` defaults to the installed `lab.example`; `lab:=none` applies no overlay.
 5. In the log, before the first takeoff, the planner prints the window it read and `start / home: ...` (each drone's pad
    pose and where it will return and land). Check them against reality. If something is missing the mission refuses
    (`no pose yet on ...`, `no steady origin yet ...`, `no takeoff service yet ...`) and ends `ABORTED` without moving.
 6. Between levels the mission waits in `BETWEEN` with the drones on the floor (`/krazy8/mission_status`). Move the
-   window if needed, then give the go:
+   window if needed, then click the next level's goal with 2D Goal Pose (`goal:=rviz`), or give the go with the last
+   goal:
    ```bash
    ros2 service call /krazy8/next_level std_srvs/srv/Trigger
    ```
@@ -292,13 +303,13 @@ ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.
 | [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus`, `CommanderState` and `SafetyEvent` messages. |
 | [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission, safety and world view. |
 | [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window and goal as poses), the mocap publisher (TF to the lab's `/poses`, a `NamedPoseArray`) and the requirements checker. |
-| [`krazy8_bringup`](krazy8_bringup) | Launch files and the configs the nodes run with. |
+| [`krazy8_bringup`](krazy8_bringup) | Launch files, the configs the nodes run with, and the goal nodes (`goal_node`: a fixed goal; `goal_click_node`: the goal clicked in RViz). |
 
 ## Configuration
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
   `planner.yaml` (every number the planner uses), `scenarios/` (window pose, start positions and goal), `lab.example/` (values that differ in the lab), one file per other node
-  (`checker.yaml`, `commander.yaml`, `follower.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
+  (`checker.yaml`, `commander.yaml`, `follower.yaml`, `goal_click.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
   `rviz/krazy8.rviz`.
 - Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
   hard-coded in the nodes.
