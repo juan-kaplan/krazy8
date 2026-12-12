@@ -178,11 +178,14 @@ ros2 topic echo --once /krazy8/plan --field plan_id
 `requirements_checker` (in `krazy8_sim`) watches a whole run on the measured poses, not on the plan, and when the
 mission reaches `DONE` or `ABORTED` prints a PASS/FAIL table per level, writes a CSV (one row per level and rule) and
 exits 0 if every rule passed in every level, 1 otherwise (also 1 on Ctrl-C before the end: the run was not finished).
-It never uses the planner's own checks. Start it before the drones take off (their homes are the first steady poses),
-next to the sim (one shell each, same `ROS_DOMAIN_ID`):
+It never uses the planner's own checks. `sim.launch.py` starts it with the sim (`check:=true`, the default; `check:=false`
+leaves it out): when it has printed its table the launch shuts the sim down, and the **last line of `ros2 launch` is
+`REQUIREMENTS: PASS` or `REQUIREMENTS: FAIL` with the checker's exit code** (the launch's own exit code stays 0; read the
+line, or the CSV). To check a run that is not started by `sim.launch.py` (a bag replay, the lab launch), start it by hand
+before the drones take off (their homes are the first steady poses), same `ROS_DOMAIN_ID`:
 
 ```bash
-ros2 launch krazy8_bringup sim.launch.py rviz:=false
+ros2 launch krazy8_bringup sim.launch.py rviz:=false check:=false
 ```
 
 ```bash
@@ -233,7 +236,7 @@ the world view.
    The drones must be on their pads and still: each drone's origin is its own pose on the pad (steady for 1 s).
 4. Launch (the drones the lab gave us, in order; a level N flies the first N; the goal is a parameter):
    ```bash
-   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=1.8,0.0,1.0 \
+   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=1.7,0.0,1.0 \
        lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
    ```
    `lab:=` defaults to the installed `lab.example`; `lab:=none` applies no overlay. `goal:=` starts `goal_node`, which
@@ -265,7 +268,7 @@ window bag and launch our nodes on wall time (no `--clock`):
 ```bash
 export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1
 ros2 bag play <bag> --topics /poses /vrpn_mocap/ventana1/pose
-ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.8,0.0,1.0 rviz:=false
+ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0 rviz:=false
 ```
 
 ## Packages

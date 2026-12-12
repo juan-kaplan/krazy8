@@ -45,7 +45,7 @@ The numbers in "works" are the ones measured on Humble.
    with `Traceback`, no `safety` emergency, and Ctrl-C ends every process (no `rcl_shutdown already called`).
    With RViz (`rviz:=true`): the room, the wall with the window, the plan and the drones appear.
 6. **Real-lab launch, no drones** (checks the lab launch on Jazzy without any server): run
-   `ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.8,0.0,1.0 rviz:=false` and see
+   `ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0 rviz:=false` and see
    "Flying in the lab" in the README. Works: the nodes start, `goal_node` logs
    the goal it publishes, the mission waits in `IDLE` (nothing publishes `/poses`), and Ctrl-C ends every process with
    `process has finished cleanly`, no traceback.

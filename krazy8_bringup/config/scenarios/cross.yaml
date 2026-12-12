@@ -4,5 +4,5 @@ scenario_node:
     publish_rate: 10.0
     window_centers: [0.0, 0.0, 1.0]     # x, y, z of the window of each level; a level past the end uses the last
     window_quats: [0.0, 0.0, 0.0, 1.0]  # x, y, z, w of each level's window: one window for every level
-    start_positions: [-1.9, -1.9, 0.06,  -1.6, -1.7, 0.06,  -1.2, -1.4, 0.06]   # x, y, z where each drone is placed (z: the lab's pads are 0.05-0.075 above 0); its pose there is its origin
-    goal: [1.8, 0.0, 1.0]
+    start_positions: [-1.8, -1.8, 0.06,  -1.6, -1.7, 0.06,  -1.2, -1.4, 0.06]   # x, y, z where each drone is placed (z: the lab's pads are 0.05-0.075 above 0); its pose there is its origin
+    goal: [1.7, 0.0, 1.0]
