@@ -1,0 +1,7 @@
+# OBJETIVO for goal_node (real.launch.py starts it when a goal is given here or with goal:=x,y,z on the launch line).
+# To confirm with course staff; left empty on purpose, so no goal is invented.
+goal_node:
+  ros__parameters:
+    # goal: [1.8, 0.0, 1.0]   # x, y, z in m, world frame (room: x, y in [-2, 2], z in [0, 2])
+    frame_id: world           # the planner ignores the frame; the poses of the lab are in the mocap's world frame
+    publish_rate: 1.0         # Hz

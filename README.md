@@ -161,16 +161,87 @@ Start the scenario and the planner (level = number of drones; scenario `cross` o
 ros2 launch krazy8_bringup plan.launch.py level:=3 scenario:=cross
 ```
 
-In another terminal (source the workspace first), ask for a plan. The empty request starts each drone 0.5 m above its
+In another terminal (source the workspace first), ask for a plan. An empty `starts` starts each drone `takeoff_height` above its
 origin (its own pose on the floor, taken once it has been still for a second). On `ok=True` the plan is published, latched, on `/krazy8/plan`; otherwise `violations` says why. Right after
 the launch it says `no pose yet` or `no steady origin yet`: wait two seconds and call again:
 
 ```bash
-ros2 service call /krazy8/make_plan krazy8_msgs/srv/Plan "{}"
+ros2 service call /krazy8/make_plan krazy8_msgs/srv/Plan "{drone_names: [cf1, cf2, cf3]}"
 ```
 
 ```bash
 ros2 topic echo --once /krazy8/plan --field plan_id
+```
+
+## Flying in the lab
+
+Flights only in assigned slots with a teacher. The lab runs Crazyswarm2 and the mocap on its ground station; we run
+**our nodes only** (`real.launch.py`) on our computer, on the lab's ROS graph. How to join that graph (network, DDS
+profile, domain) is in the lab handout: **see the lab handout**; none of it is in this repo. Not checked in a real
+slot yet: the service names below follow the stock Crazyswarm2 (`/cfN/takeoff`, `/cfN/land`,
+`/cfN/notify_setpoints_stop`, and we publish `/cfN/cmd_full_state`).
+
+**Before the slot (once):** copy the template and edit it. `config/lab/` is git-ignored, so it is the place for anything
+private; nothing about the network goes in tracked files.
+
+```bash
+cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/config/lab
+```
+
+Each file there overlays the config file of the same name (`common.yaml`: drones and topics; `planner.yaml`: window
+radius and normal axis; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: the goal).
+Every value has a comment with its source or "to confirm". The merged planner values also reach the safety node and
+the world view.
+
+**At the slot:**
+
+1. Environment, in a fresh shell on our computer (Humble here; on Juan's laptop Jazzy, see
+   [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md)): `source src/krazy8/scripts/env.sh`, then join the lab's graph
+   as the handout says (the lab needs `ROS_LOCALHOST_ONLY` unset; set the domain as the handout says).
+2. The lab must be running its Crazyswarm2 server, the mocap and the drones (its own preflight). We never call `arm`.
+3. Check the inputs before takeoff:
+   ```bash
+   ros2 topic hz /poses                          # about 100-120 Hz
+   ros2 topic echo --once /vrpn_mocap/ventana1/pose   # the window, where it really is
+   ros2 service list | grep -E "cf[0-9]+/(takeoff|land|notify_setpoints_stop)"   # one of each per drone
+   ros2 topic info -v /cf3/cmd_full_state        # only the lab's subscriber: we are the only publisher
+   ```
+   The drones must be on their pads and still: each drone's origin is its own pose on the pad (steady for 1 s).
+4. Launch (the drones the lab gave us, in order; a level N flies the first N; the goal is a parameter):
+   ```bash
+   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=1.8,0.0,1.0 \
+       lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
+   ```
+   `lab:=` defaults to the installed `lab.example`; `lab:=none` applies no overlay. `goal:=` starts `goal_node`, which
+   publishes the goal on `goal_topic` (the lab has no goal topic; if course staff name one, put it in the lab's
+   `common.yaml` and start without `goal:=`). Add `rviz:=false` without a screen.
+5. In the log, before the first takeoff, the planner prints the window it read and `start / home: ...` (each drone's pad
+   pose and where it will return and land). Check them against reality. If something is missing the mission refuses
+   (`no pose yet on ...`, `no steady origin yet ...`, `no takeoff service yet ...`) and ends `ABORTED` without moving.
+6. Between levels the mission waits in `BETWEEN` with the drones on the floor (`/krazy8/mission_status`). Move the
+   window if needed, then give the go:
+   ```bash
+   ros2 service call /krazy8/next_level std_srvs/srv/Trigger
+   ```
+7. **Stopping.** After the last level the mission is `DONE`: Ctrl-C ends the launch. **Ctrl-C does not land anything:**
+   it only stops our nodes. A drone in the air then gets no setpoints: the firmware levels out after 0.5 s and cuts the
+   motors after 2 s (the handout also says the lab's daemon lands on a gap). So never Ctrl-C while a drone flies if
+   it can be avoided; to end a level early use the lab's `land` (see below) first.
+8. **Emergency.** Our safety node lands every flying drone by itself and shows the reason (wall hit, out of the room,
+   no pose for 0.2 s, two drones closer than 0.15 m...). On anything else, or if our nodes hang, the teacher decides:
+   an ordered landing from the lab side (`ros2 service call /cfN/land crazyflie_interfaces/srv/Land` or the lab's own
+   command), or the lab's emergency stop (cuts the motors). Whoever holds the emergency stop keeps it in reach during
+   the whole flight; Ctrl-C of our launch is not an emergency stop.
+
+## Lab dry run without drones
+
+With no Crazyswarm2 server, `real.launch.py` plans from the mocap and refuses to take off cleanly. Replay the real
+window bag and launch our nodes on wall time (no `--clock`):
+
+```bash
+export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1
+ros2 bag play <bag> --topics /poses /vrpn_mocap/ventana1/pose
+ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.8,0.0,1.0 rviz:=false
 ```
 
 ## Packages

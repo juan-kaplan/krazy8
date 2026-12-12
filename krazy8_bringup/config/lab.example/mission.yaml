@@ -1,0 +1,4 @@
+# Lab overlay of mission.yaml.
+mission_node:
+  ros__parameters:
+    next_level_wait: 0.0   # 0: after each landing wait for `ros2 service call /krazy8/next_level std_srvs/srv/Trigger` (a person moves the window and calls it)

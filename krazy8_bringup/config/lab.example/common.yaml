@@ -1,0 +1,8 @@
+# Drones and topics of the lab (an overlay of common.yaml, for every node). Copy this folder to config/lab and edit there.
+# `drones:=cf2,cf5` on the launch line replaces drone_names without editing a file. No network details here.
+/**:
+  ros__parameters:
+    drone_names: [cf1, cf2, cf3]                # to confirm: the lab may hand us other drones (cf2 and cf5); a level flies the first N, in this order
+    poses_topic: /poses                         # the lab's mocap, NamedPoseArray, best effort, ~120 Hz, a body per drone named like it (B7 report)
+    window_topic: /vrpn_mocap/ventana1/pose     # the window's mocap body, PoseStamped, ~120 Hz (B7 report)
+    goal_topic: /goal/pose                      # no lab topic for OBJETIVO was seen (B7): goal_node publishes here; if course staff name a topic, put it here and start without a goal
