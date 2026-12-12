@@ -19,6 +19,7 @@ window_max_age (s, node time); home_max_offset; goal_topic; poses_topic; origin_
 
 from dataclasses import fields
 
+import time
 import numpy as np
 import rclpy
 from geometry_msgs.msg import PoseStamped
@@ -146,11 +147,14 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):
         pass  # Ctrl-C: leave quietly
     except Exception:
+        time.sleep(0.3)  # a take_message failure while Ctrl-C shuts the context down in another thread: let it finish
         if rclpy.ok():
             raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
     finally:
-        if rclpy.ok():
-            rclpy.shutdown()
+        try:
+            rclpy.try_shutdown()  # Ctrl-C may have shut the context down in another thread already
+        except RuntimeError:
+            pass  # rclpy's own check races with that thread: it is shut down either way
 
 
 if __name__ == "__main__":

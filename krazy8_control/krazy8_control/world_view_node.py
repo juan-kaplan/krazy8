@@ -12,6 +12,7 @@ window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position
 (r, g, b per drone), drone_alpha.
 """
 
+import time
 import itertools
 import textwrap
 
@@ -183,11 +184,14 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):
         pass  # Ctrl-C: leave quietly
     except Exception:
+        time.sleep(0.3)  # a take_message failure while Ctrl-C shuts the context down in another thread: let it finish
         if rclpy.ok():
             raise  # a real error; after Ctrl-C the context is already closed and the spin fails: leave quietly
     finally:
-        if rclpy.ok():
-            rclpy.shutdown()
+        try:
+            rclpy.try_shutdown()  # Ctrl-C may have shut the context down in another thread already
+        except RuntimeError:
+            pass  # rclpy's own check races with that thread: it is shut down either way
 
 
 if __name__ == "__main__":
