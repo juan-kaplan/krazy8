@@ -9,10 +9,14 @@ floor and the window may move; the next level starts after next_level_wait s, or
 calls /krazy8/next_level) -> PLANNING of the next level, and DONE after the last one. The plan of each level is made
 when the level starts, with the window where it is then. ABORTED when an action fails or the commander reports
 EMERGENCY (the next level never starts); after a failure in the air it asks for a landing.
+With wait_for_goal (goal:=rviz, someone clicks the goal in RViz): IDLE, once ready, goes to WAIT_GOAL instead of
+PLANNING; /krazy8/next_level starts the level there as in BETWEEN; BETWEEN never starts the next level by itself
+(next_level_wait is not used); a refused PLANNING goes back to WAIT_GOAL (the reasons are logged, nobody took off). A
+refused REPLAN is ABORTED as always.
 
 Topic /krazy8/mission_status (krazy8_msgs/MissionStatus, reliable, transient local): on every state change, with the
-level (in BETWEEN the next one) and its drones. Service /krazy8/next_level (std_srvs/Trigger): in BETWEEN it starts the
-next level, otherwise it is refused.
+level (in BETWEEN and WAIT_GOAL the next one) and its drones. Service /krazy8/next_level (std_srvs/Trigger): in
+BETWEEN (and WAIT_GOAL) it starts the next level, otherwise it is refused.
 
 Topic /krazy8/mission_heartbeat (std_msgs/Empty): every 1 / heartbeat_rate s, the whole time.
 Topics in: poses_topic (NamedPoseArray, best effort; the latest position of each drone is kept),
@@ -21,7 +25,8 @@ Service called: /krazy8/make_plan (krazy8_msgs/Plan). Actions called: /krazy8/se
 /krazy8/follow (krazy8_msgs/Follow).
 Parameters: drone_names, poses_topic, levels (the levels to fly, in order, each the
 number of drones), next_level_wait (s in BETWEEN before the next level starts by itself; 0: wait for the service),
-heartbeat_rate (Hz), tick_rate (Hz, the state machine), ready_timeout (s, how long STREAM waits for the follower). Times are in node (sim) time; the node waits
+heartbeat_rate (Hz), tick_rate (Hz, the state machine), ready_timeout (s, how long STREAM waits for the follower),
+wait_for_goal (default false; real.launch.py sets it with goal:=rviz). Times are in node (sim) time; the node waits
 for /clock because its timers run on it.
 """
 
@@ -61,6 +66,7 @@ class MissionNode(Node):
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
+        self.wait_for_goal = self.declare_parameter("wait_for_goal", False).value  # only real.launch.py goal:=rviz sets it
         self.state = "IDLE"
         self.i = 0  # index in `levels` of the level being flown; in BETWEEN, of the next one
         self.entered = 0.0  # node time the state began
@@ -103,7 +109,7 @@ class MissionNode(Node):
         self.status.publish(MissionStatus(state=self.state, drone_names=self.drones(), level=len(self.drones())))
 
     def on_next_level(self, request, response):
-        response.success = self.state == "BETWEEN"
+        response.success = self.state in ("BETWEEN", "WAIT_GOAL")
         response.message = "" if response.success else f"not between levels (mission is {self.state})"
         if response.success:
             self.go("PLANNING")
@@ -126,14 +132,17 @@ class MissionNode(Node):
         if self.state in ("IDLE", "PLANNING"):
             ready = (self.commander is not None and self.set_mode.server_is_ready() and self.follow.server_is_ready()
                      and self.plan.service_is_ready() and all(n in self.poses for n in self.drones()))
-            if ready:
+            if ready and self.state == "IDLE" and self.wait_for_goal:
+                self.go("WAIT_GOAL", "(click 2D Goal Pose in RViz)")
+            elif ready:
                 if self.state == "IDLE":
                     self.go("PLANNING")
                 self.request_plan([])
         elif self.state == "REPLAN":
             self.request_plan([self.poses[n] for n in self.drones()])  # where the drones are now
         elif self.state == "BETWEEN":
-            if self.p["next_level_wait"] > 0 and self.now() - self.entered >= self.p["next_level_wait"]:
+            wait = self.p["next_level_wait"]
+            if not self.wait_for_goal and wait > 0 and self.now() - self.entered >= wait:  # with a goal to click: never by itself
                 self.go("PLANNING")
         elif self.state == "STREAM" and not self.follower_ready():
             if self.now() - self.entered > self.p["ready_timeout"]:
@@ -159,12 +168,14 @@ class MissionNode(Node):
             self.get_logger().info(f"mission: plan {response.plan_id} accepted")
             self.plan_id = response.plan_id
             self.go("TAKEOFF" if self.state == "PLANNING" else "STREAM")
-        elif self.state == "PLANNING" and all(v.startswith(("no pose yet", "no steady origin yet")) for v in
-                                                  response.violations):
+        elif self.state == "PLANNING" and not self.wait_for_goal and all(
+                v.startswith(("no pose yet", "no steady origin yet")) for v in response.violations):
             self.busy = False  # the scenario has not published yet, or the drones have not stood still long enough: ask again
         else:
             for v in response.violations:
                 self.get_logger().error(f"mission: refused: {v}")
+            if self.state == "PLANNING" and self.wait_for_goal:
+                return self.go("WAIT_GOAL", "(plan refused: nobody took off; click another goal)")
             self.fail("plan refused")
 
     def on_goal(self, future, next_state):
