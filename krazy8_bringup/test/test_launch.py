@@ -129,3 +129,14 @@ def test_sim_starts_the_checker_by_default(launch):
 
 def test_sim_check_false_starts_no_checker(launch):
     assert checker_started(launch, check="false") == []
+
+
+def test_goal_rviz_starts_the_click_node_and_the_mission_waits(launch):
+    real = launch("real.launch.py", levels="1,2", rviz="true", lab="none", use_sim_time="true", drones="", goal="rviz")
+    assert "goal_node" not in real and real["mission_node"]["wait_for_goal"] is True
+    assert real["goal_click_node"]["goal_height"] == 1.0 and real["goal_click_node"]["goal_topic"] == "/goal/pose"
+    assert real["world_view_node"]["room_margin"] == real["planner_node"]["room_margin"]
+    with pytest.raises(RuntimeError, match="needs rviz:=true"):
+        launch("real.launch.py", levels="1", rviz="false", lab="none", drones="", goal="rviz")
+    sim = launch("sim.launch.py", levels="1,2", scenario="cross", rviz="true", goal="rviz")
+    assert sim == real  # the sim runs the same nodes; its scenario's goal goes nowhere (a remapping)

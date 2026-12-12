@@ -1,0 +1,6 @@
+# What the goal click node runs with (real.launch.py goal:=rviz): RViz's 2D Goal Pose gives x, y; the goal's z is this.
+goal_click_node:
+  ros__parameters:
+    goal_height: 1.0        # m, world frame: OBJETIVO's z (the sim scenarios' goal height)
+    click_topic: /goal_pose # RViz's 2D Goal Pose tool (krazy8.rviz)
+    frame_id: world

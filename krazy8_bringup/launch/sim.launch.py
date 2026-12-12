@@ -3,7 +3,8 @@ real.launch.py starts (the same ones the lab runs, on the sim's clock, with no l
 Every drone of common.yaml exists; the mission flies the levels in a row, level N with the first N drones.
 Arguments: levels:=1,2,3 (the levels to fly, in order; a single one such as 2 flies just that), scenario:=moving|cross|
 same_side (moving: the window moves between levels), rviz:=true|false, check:=true|false (default true: start the
-requirements checker, krazy8_sim.requirements_checker, with the sim).
+requirements checker, krazy8_sim.requirements_checker, with the sim), goal:=rviz (the scenario's goal is not used: the
+mission waits for a click on RViz's 2D Goal Pose, as real.launch.py goal:=rviz; the scenario's window and starts stay).
 With the checker, the launch ends by itself when the mission is DONE or ABORTED and the checker has printed its table:
 the last line of `ros2 launch` is "REQUIREMENTS: PASS" or "REQUIREMENTS: FAIL" with the checker's exit code (0 only if every
 rule passed in every level; 1 also if the launch was stopped before the end). The launch's own exit code stays 0."""
@@ -50,6 +51,11 @@ def nodes(context):
     urdf = Path(get_package_share_directory("crazyflie_description")) / "urdf" / "crazyflie_description.urdf"
     server = [crazyflies, str(config / "sim" / "server.yaml"), {"robot_description": urdf.read_text()}]
 
+    click = LaunchConfiguration("goal").perform(context)
+    if click not in ("", "rviz"):
+        raise RuntimeError(f"sim.launch.py takes goal:=rviz or no goal (the scenario's), not {click}")
+    # goal:=rviz: the scenario's goal goes to a topic nobody reads, so only the click sets the goal
+    scenario_goal_off = [(common["goal_topic"], "/krazy8/scenario_goal_unused")] if click else []
     checker = Node(package="krazy8_sim", executable="requirements_checker", output="screen", emulate_tty=True,
                    parameters=[str(config / "common.yaml"), str(config / "checker.yaml")])  # use_sim_time is in checker.yaml
     return [
@@ -57,14 +63,14 @@ def nodes(context):
                     condition=IfCondition(LaunchConfiguration("check"))),  # first: it must see the homes before takeoff
         Node(package="crazyflie_sim", executable="crazyflie_server", name="crazyflie_server", output="screen",
              emulate_tty=True, parameters=server),
-        Node(package="krazy8_sim", executable="scenario_node",
+        Node(package="krazy8_sim", executable="scenario_node", remappings=scenario_goal_off,
              parameters=[str(config / "common.yaml"), str(scenario), SIM_TIME]),
         Node(package="krazy8_sim", executable="sim_pose_node",
              parameters=[str(config / "common.yaml"), str(config / "sim_pose.yaml"), SIM_TIME]),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(Path(get_package_share_directory("krazy8_bringup")) / "launch" / "real.launch.py")),
             launch_arguments={"levels": LaunchConfiguration("levels"), "rviz": LaunchConfiguration("rviz"),
-                              "use_sim_time": "true", "lab": "none"}.items()),
+                              "use_sim_time": "true", "lab": "none", "goal": click}.items()),
     ]
 
 
@@ -73,4 +79,5 @@ def generate_launch_description():
                               DeclareLaunchArgument("scenario", default_value="moving"),
                               DeclareLaunchArgument("rviz", default_value="true"),
                               DeclareLaunchArgument("check", default_value="true"),
+                              DeclareLaunchArgument("goal", default_value=""),
                               OpaqueFunction(function=nodes)])
