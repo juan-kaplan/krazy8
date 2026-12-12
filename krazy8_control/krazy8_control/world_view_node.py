@@ -3,24 +3,32 @@ shared topics, so it works the same in the sim and in the lab.
 
 Inputs: window_topic (PoseStamped) and poses_topic (NamedPoseArray), both best effort; the latest of each is kept,
 /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local), /krazy8/commander_state (krazy8_msgs/CommanderState,
-reliable, transient local): while any drone is EMERGENCY the reason is shown as a big text above the room.
+reliable, transient local): while any drone is EMERGENCY the reason is shown as a big text above the room,
+goal_topic (PoseStamped, reliable, volatile and transient local, like the planner): the goal as a sphere,
+/krazy8/mission_status (krazy8_msgs/MissionStatus, reliable, transient local): the state and level as a text above the
+room ("click 2D Goal Pose" in WAIT_GOAL). On the floor, where a goal may go (x, y): the room minus room_margin, and for
+a level of 2 or 3 drones (the mission's level) the smaller box that leaves room for its formation (krazy8_core
+formation slots); the planner has the last word.
 Topic /krazy8/world_markers (visualization_msgs/MarkerArray), every 1 / publish_rate s. The wall is drawn across
 the room's projection on the wall plane (not clipped to the room when the wall is rotated).
 Parameters: drone_names, poses_topic, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
-window_normal_axis, min_normal_horizontal (the planner's values), frame_id, publish_rate, room_color, wall_color,
+window_normal_axis, min_normal_horizontal, room_margin, formation_side, formation_yaw (the planner's values), goal_topic, frame_id, publish_rate, room_color, wall_color,
 window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position, emergency_text_height (m), emergency_text_width (characters per line), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
-(r, g, b per drone), drone_alpha.
+(r, g, b per drone), drone_alpha, goal_color, goal_size (m, sphere diameter), area_color (r, g, b, a), status_color,
+status_text_position, status_text_height (m).
 """
 
 import time
 import itertools
 import textwrap
+from types import SimpleNamespace
 
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Point, PoseStamped
+from krazy8_core.formation import slots
 from krazy8_core.geometry import horizontal_normal, window_from_pose
-from krazy8_msgs.msg import CommanderState, Trajectory
+from krazy8_msgs.msg import CommanderState, MissionStatus, Trajectory
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -34,10 +42,18 @@ D, S, DA, SA, I, B = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Ty
 
 
 EMERGENCY_TEXT_ID = 20  # drones use 10 + i and the plan 100 + k
+GOAL_ID, AREA_ID, LEVEL_AREA_ID, STATUS_TEXT_ID = 30, 31, 32, 33
 
 
 def points(array):
     return [Point(x=float(x), y=float(y), z=float(z)) for x, y, z in array]
+
+
+def goal_box(room_min, room_max, room_margin, offsets):
+    """(lo, hi) x, y of the group centres whose drones at `offsets` (n, 3) all stay room_margin inside the room."""
+    offsets = np.asarray(offsets)[:, :2]
+    return (np.asarray(room_min[:2]) + room_margin - offsets.min(axis=0),
+            np.asarray(room_max[:2]) - room_margin - offsets.max(axis=0))
 
 
 def wall_triangles(u0, u1, v0, v1, radius, segments):
@@ -64,7 +80,9 @@ class WorldViewNode(Node):
                   ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
                   ("emergency_color", DA), ("emergency_text_position", DA), ("emergency_text_height", D), ("emergency_text_width", I),
                   ("wall_segments", I), ("line_width", D), ("plan_labels", SA), ("plan_colors", DA),
-                  ("drone_colors", DA), ("drone_alpha", D)]
+                  ("drone_colors", DA), ("drone_alpha", D), ("room_margin", D), ("formation_side", D),
+                  ("formation_yaw", D), ("goal_topic", S), ("goal_color", DA), ("goal_size", D), ("area_color", DA),
+                  ("status_color", DA), ("status_text_position", DA), ("status_text_height", D)]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
@@ -76,6 +94,7 @@ class WorldViewNode(Node):
         self.latest = {}  # "window" or a drone name -> latest PoseStamped
         self.plan = None
         self.reason = None  # the commander's reason while a drone is in EMERGENCY, else None
+        self.mission = None  # latest MissionStatus
         self.plan_lines = 0  # plan markers drawn last time, so a shorter plan can delete the extra ones
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(PoseStamped, self.p["window_topic"], lambda msg: self.latest.update({"window": msg}),
@@ -85,6 +104,12 @@ class WorldViewNode(Node):
             depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_state, QoSProfile(
             depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        for durability in (QoSDurabilityPolicy.VOLATILE, QoSDurabilityPolicy.TRANSIENT_LOCAL):  # like the planner
+            self.create_subscription(PoseStamped, self.p["goal_topic"], lambda msg: self.latest.update({"goal": msg}),
+                                     QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=durability))
+        self.create_subscription(MissionStatus, "/krazy8/mission_status", lambda msg: setattr(self, "mission", msg),
+                                 QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
+                                            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.pub = self.create_publisher(MarkerArray, "/krazy8/world_markers", 1)
         self.create_timer(1.0 / self.p["publish_rate"], self.publish)
 
@@ -119,6 +144,7 @@ class WorldViewNode(Node):
                 m.pose.position = self.latest[name].pose.position
                 markers.append(m)
         markers.append(self.reason_marker())
+        markers += self.goal_markers()
         self.pub.publish(MarkerArray(markers=markers))
 
     def reason_marker(self):
@@ -130,6 +156,31 @@ class WorldViewNode(Node):
         m.pose.position.x, m.pose.position.y, m.pose.position.z = self.p["emergency_text_position"]
         m.text = "\n".join(textwrap.wrap(f"EMERGENCY: {self.reason}", self.p["emergency_text_width"]))  # RViz does not wrap
         return m
+
+    def goal_markers(self):
+        """The goal, where a goal may go (the room minus room_margin; for 2 or 3 drones the box their formation needs) and
+        the mission's state."""
+        p, level = self.p, self.mission.level if self.mission is not None else 1
+        z = p["room_min"][2] + p["line_width"]  # just above the floor
+        markers = []
+        formation = SimpleNamespace(formation_side=p["formation_side"], formation_yaw=p["formation_yaw"])
+        for id_, n in ((AREA_ID, 1), (LEVEL_AREA_ID, level)):
+            if id_ == LEVEL_AREA_ID and n not in (2, 3):
+                markers.append(Marker(ns="krazy8", id=id_, action=Marker.DELETE))
+                continue
+            (x0, y0), (x1, y1) = goal_box(p["room_min"], p["room_max"], p["room_margin"], slots(n, formation))
+            m = self.marker(id_, Marker.LINE_STRIP, p["area_color"], (2 * p["line_width"], 0.0, 0.0))
+            m.points = points([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z), (x0, y0, z)])
+            markers.append(m)
+        if "goal" in self.latest:
+            m = self.marker(GOAL_ID, Marker.SPHERE, p["goal_color"], [p["goal_size"]] * 3)
+            m.pose.position = self.latest["goal"].pose.position
+            markers.append(m)
+        text = self.marker(STATUS_TEXT_ID, Marker.TEXT_VIEW_FACING, p["status_color"], (0.0, 0.0, p["status_text_height"]))
+        text.pose.position.x, text.pose.position.y, text.pose.position.z = p["status_text_position"]
+        state = self.mission.state if self.mission is not None else "no mission status yet"
+        text.text = f"{state}, level {level}" + ("\nclick 2D Goal Pose" if state == "WAIT_GOAL" else "")  # short: RViz does not wrap
+        return markers + [text]
 
     def wall_markers(self, pose, room_corners):
         """The wall slab with the window hole, and rings on both faces of the hole."""
