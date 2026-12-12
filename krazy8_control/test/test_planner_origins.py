@@ -21,7 +21,7 @@ from rclpy.executors import MultiThreadedExecutor  # noqa: E402
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy  # noqa: E402
 
 CONFIG = Path(__file__).parents[2] / "krazy8_bringup" / "config"
-HOME = np.array([-1.9, -1.9, 0.06])
+HOME = np.array([-1.8, -1.8, 0.06])  # room_margin 0.10 inside the room, as the sim's first start
 BEST_EFFORT = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
 
 
@@ -58,9 +58,20 @@ class Rig:
         goal.pose.position.y = -1.0
         self.goal_pub.publish(goal)
 
-    def move_to(self, position, seconds=0.6):
+    def move_to(self, position, landed=True):
+        """Put the drone at `position` and wait (10 s at most) for the planner's origin filter: landed, until its start
+        is there; in the air (no start), until a whole origin window of its poses is there."""
         self.position = np.array(position, float)
-        time.sleep(seconds)
+        f = self.planner.origins.filters["cf1"]
+
+        def settled():
+            if landed:
+                return f.start is not None and np.allclose(f.start, self.position, atol=1e-6)
+            samples = list(f.samples)
+            return samples[-1][0] - samples[0][0] >= f.window and all(np.allclose(p, self.position) for _, p in samples)
+        deadline = time.time() + 10
+        while not settled() and time.time() < deadline:
+            time.sleep(0.02)
 
     def plan(self):
         assert self.client.wait_for_service(5.0)
@@ -83,7 +94,7 @@ def test_plan_starts_above_the_new_pad_and_returns_to_the_first_one():
         rig.move_to(HOME)
         first = rig.plan()
         assert first.ok, list(first.violations)
-        rig.move_to(HOME + [0, 0, 0.5], 0.5)  # in the air
+        rig.move_to(HOME + [0, 0, 0.5], landed=False)  # in the air
         rig.move_to(HOME + [0.04, 0.0, 0.0])  # landed 4 cm off
         second = rig.plan()
         assert second.ok, list(second.violations)  # ok: the planner's own check found 0 violations
