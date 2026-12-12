@@ -6,7 +6,7 @@ Topics in: poses_topic (NamedPoseArray, best effort), window_topic (PoseStamped,
 reliable, volatile and transient local), /krazy8/mission_status, /krazy8/safety_event, /krazy8/commander_state,
 /krazy8/plan and /krazy8/follower_status (reliable, transient local). The window and goal of a level are the latest ones
 when its plan was accepted (TAKEOFF); ORIGEN is each drone's home as the planner takes it (krazy8_control.origin);
-the formation phases are the plan's labels at the follower's progress. Times are node time: start it with
+with goal:=rviz a PLANNING refused back to WAIT_GOAL (nobody took off) is no level; the formation phases are the plan's labels at the follower's progress. Times are node time: start it with
 use_sim_time when the sim publishes /clock, and before the drones take off (the homes are the first steady poses).
 Parameters: every field of krazy8_sim.requirements.Limits, drone_names, poses_topic, window_topic, goal_topic,
 origin_window, origin_max_motion, origin_max_height, hold_label, finish_delay (s after DONE or ABORTED, for late
@@ -107,6 +107,9 @@ class RequirementsChecker(Node):
         elif level is None and msg.state == "ABORTED":
             self.levels.append(Level(msg.level, list(msg.drone_names)))  # aborted before a level began: still a failure
             level = self.current
+        elif msg.state == "WAIT_GOAL" and level is not None and not level.t_start:
+            self.levels.pop()  # goal:=rviz: the plan was refused before takeoff, the next click starts the level again
+            return
         if level is None:
             return
         if msg.state == "TAKEOFF":  # the plan was accepted: the window, goal and homes it used
