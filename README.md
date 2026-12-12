@@ -73,7 +73,7 @@ the only node that talks to the drones.
 ## Requirements
 
 - Ubuntu 22.04 with ROS 2 Humble (tested).
-- Ubuntu 24.04 with ROS 2 Jazzy (supported by design, not tested yet).
+- Ubuntu 24.04 with ROS 2 Jazzy (tested; the lab's own stack runs Jazzy).
 - Python 3 with numpy. matplotlib, Pillow and PyYAML are only needed by the tools.
 
 ## Quick start
@@ -82,24 +82,27 @@ Clone into the `src/` folder of a colcon workspace and get the dependencies (Cra
 the Crazyflie firmware, pinned in `deps.repos`):
 
 ```bash
-mkdir -p ~/krazy8_ws/src && cd ~/krazy8_ws/src
+mkdir -p ~/krazy8_ws/src/deps && cd ~/krazy8_ws/src
 git clone https://github.com/juan-kaplan/krazy8.git
 cd ~/krazy8_ws
-vcs import --recursive src/deps < src/krazy8/deps.repos
+vcs import --recursive src/deps < src/krazy8/deps.repos   # about 35 minutes
 ```
 
 The sim needs a Python environment with system site packages (it has `rowan`; the firmware bindings need `swig`),
 the sim patch and the firmware bindings:
 
 ```bash
-uv venv --system-site-packages .venv
+uv venv --python /usr/bin/python3 --system-site-packages .venv   # else uv picks its own Python
 uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
 src/krazy8/scripts/apply_sim_patch.sh
 touch src/deps/crazyflie-firmware/COLCON_IGNORE   # the firmware is not a ROS package
-(source .venv/bin/activate && cd src/deps/crazyflie-firmware && make bindings_python)
+(source .venv/bin/activate && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
 ```
 
-Then, from the workspace root in a fresh shell, load the environment and build. `scripts/env.sh` sources ROS Humble,
+If the firmware's CMSIS submodule fails to clone (`curl 56`), retry inside `src/deps/crazyflie-firmware` with
+`git -c http.version=HTTP/1.1 submodule update --init --depth 1 vendor/CMSIS`.
+
+Then, from the workspace root in a fresh shell, load the environment and build. `scripts/env.sh` sources the one ROS installed in `/opt/ros` (Humble or Jazzy),
 the venv, the firmware bindings and `install/` (once it exists), and leaves `ROS_DOMAIN_ID` to you:
 
 ```bash
@@ -223,8 +226,10 @@ the world view.
 **At the slot:**
 
 1. Environment, in a fresh shell on our computer (Humble here; on Juan's laptop Jazzy, see
-   [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md)): `source src/krazy8/scripts/env.sh`, then join the lab's graph
-   as the handout says (the lab needs `ROS_LOCALHOST_ONLY` unset; set the domain as the handout says).
+   [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md); the commands in order are in [`docs/lab-commands.md`](docs/lab-commands.md)): `source src/krazy8/scripts/env.sh`, then join the lab's graph
+   as the handout says (the lab needs `ROS_LOCALHOST_ONLY` **and** `ROS_AUTOMATIC_DISCOVERY_RANGE` unset, or the laptop will not see the lab's
+   network; set the domain as the handout says). For sim runs only: `ROS_LOCALHOST_ONLY=1` on Humble,
+   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` on Jazzy (where `ROS_LOCALHOST_ONLY` is deprecated).
 2. The lab must be running its Crazyswarm2 server, the mocap and the drones (its own preflight). We never call `arm`.
 3. Check the inputs before takeoff:
    ```bash
@@ -266,7 +271,7 @@ With no Crazyswarm2 server, `real.launch.py` plans from the mocap and refuses to
 window bag and launch our nodes on wall time (no `--clock`):
 
 ```bash
-export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1
+export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1   # Jazzy: ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST instead
 ros2 bag play <bag> --topics /poses /vrpn_mocap/ventana1/pose
 ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0 rviz:=false
 ```
