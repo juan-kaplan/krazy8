@@ -4,13 +4,14 @@ the safety node and the world view. Node is replaced by a recorder, so nothing s
 import importlib.util
 from pathlib import Path
 
+import launch.event_handlers as event_handlers
 import launch_ros.actions
 import pytest
 import yaml
 from launch import Action, LaunchContext
 import ament_index_python.packages as ament_packages
 from launch.utilities import perform_substitutions
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 
 BRINGUP = Path(__file__).parent.parent
 LAUNCH = BRINGUP / "launch"
@@ -30,6 +31,7 @@ class FakeNode(Action):
 def launch(monkeypatch):
     real_share = ament_packages.get_package_share_directory
     monkeypatch.setattr(launch_ros.actions, "Node", FakeNode)
+    monkeypatch.setattr(event_handlers, "OnProcessExit", lambda **kwargs: None)  # its target must be a real process
     monkeypatch.setattr(ament_packages, "get_package_share_directory",
                         lambda name: str(BRINGUP) if name == "krazy8_bringup" else real_share(name))
 
@@ -58,6 +60,9 @@ def expand(entities, context):
             text = lambda x: x if isinstance(x, str) else x.perform(context) if hasattr(x, 'perform') else perform_substitutions(context, x)  # noqa: E731
             sub.launch_configurations.update({text(k): text(v) for k, v in entity.launch_arguments})
             expand(entity.launch_description_source.get_launch_description(context).entities, sub)
+        elif isinstance(entity, GroupAction):
+            if entity.condition is None or entity.condition.evaluate(context):
+                expand(entity.get_sub_entities(), context)
         elif isinstance(entity, OpaqueFunction):
             expand(entity.execute(context) or [], context)
 
@@ -110,3 +115,17 @@ def test_no_goal_node_without_a_goal(launch):
 def test_lab_example_has_no_network_details():
     text = "\n".join(p.read_text() for p in (BRINGUP / "config" / "lab.example").glob("*.yaml"))
     assert "radio://" not in text and "ROS_DOMAIN_ID" not in text
+
+
+def checker_started(launch, **arguments):
+    launch("sim.launch.py", levels="1", scenario="cross", rviz="false", **arguments)
+    return [n for n in FakeNode.started if n.executable == "requirements_checker"]
+
+
+def test_sim_starts_the_checker_by_default(launch):
+    (checker,) = checker_started(launch)
+    assert merged(checker.parameters)["use_sim_time"] is True and merged(checker.parameters)["formation_min"] == 0.25
+
+
+def test_sim_check_false_starts_no_checker(launch):
+    assert checker_started(launch, check="false") == []
