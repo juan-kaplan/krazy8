@@ -57,7 +57,7 @@ def make_plan(starts, origins, goal, window, p) -> Plan:
 
     outbound = [(c0 + tri, "assemble")] + _route(c0, goal, tri, window, p)
     back = _route(goal, home, tri, window, p) + [(origins + up, "disassemble")]
-    pieces = [_fly(starts, outbound, p), _hold(goal + tri, p), _fly(goal + tri, back, p)]
+    pieces = [_fly(starts, outbound, p, arrival=True), _hold(goal + tri, p), _fly(goal + tri, back, p)]
 
     # The first sample of a leg is the last of the previous one.
     pos = np.concatenate([pieces[0][0]] + [q[:, 1:] for q, _ in pieces[1:]], axis=1)
@@ -67,13 +67,16 @@ def make_plan(starts, origins, goal, window, p) -> Plan:
     return Plan(t, pos, vel, np.gradient(vel, p.plan_dt, axis=1), label)
 
 
-def _fly(start, knots, p):
+def _fly(start, knots, p, arrival=False):
     """Positions (N, M, 3) and labels (M,) from `start` through the knots [(points (N, 3), label of the leg)].
 
     Legs overlap, so speeds add up and the duration rule (which only knows one leg) is not enough: the flight is
     measured and its times stretched (speed ~ 1/T, acceleration ~ 1/T^2) until the limits hold. The assemble and
     disassemble legs start from, or end at, drones that are close together: they take `assemble_slowdown` times
-    longer, so the drones' tracking error there cannot bring them near each other.
+    longer, so the drones' tracking error there cannot bring them near each other; the morph legs take `morph_slowdown`
+    times longer, so the error they leave when the line has become the formation again is small. With `arrival`, the last leg (the
+    run into the goal, in formation) takes `arrival_slowdown` times longer: at full speed the drones brake hard and
+    their tracking errors differ by more than the formation band.
     """
     legs, previous = [], start
     for x, label in knots:
@@ -84,7 +87,10 @@ def _fly(start, knots, p):
         return start[:, None, :], np.array([knots[-1][1]])
     shifts = np.array([d for d, _ in legs])  # (K, N, 3)
     first_guess = np.array([duration(np.linalg.norm(d, axis=1).max(), p) * (
-        p.assemble_slowdown if name in ("assemble", "disassemble") else 1.0) for d, name in legs])
+        p.assemble_slowdown if name in ("assemble", "disassemble") else p.morph_slowdown if name == "morph" else 1.0)
+        for d, name in legs])
+    if arrival and legs[-1][1] == "formation":
+        first_guess[-1] *= p.arrival_slowdown
     slow = 1.0
     while True:
         T = slow * first_guess

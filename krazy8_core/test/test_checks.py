@@ -25,6 +25,14 @@ def test_room(params):
     assert rules(tiny_plan([[-2.1, 0, 1]]), params) == {"room"}
 
 
+def test_room_margin(params):
+    """A position inside the room but closer to a wall than room_margin is a violation."""
+    inside = params.room_max[0] - params.room_margin
+    assert rules(tiny_plan([[inside - 0.01, 0, 1]]), params) == set()
+    assert rules(tiny_plan([[inside + 0.01, 0, 1]]), params) == {"room"}
+    assert rules(tiny_plan([[-1, params.room_min[1] + params.room_margin - 0.01, 1]]), params) == {"room"}
+
+
 def test_min_height(params):
     assert rules(tiny_plan([[-1, 0, 0.45]]), params) == {"min_height"}
 

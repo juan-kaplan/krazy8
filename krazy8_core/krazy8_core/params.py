@@ -13,6 +13,7 @@ import numpy as np
 class Params:
     room_min: np.ndarray        # x, y, z lower bounds
     room_max: np.ndarray
+    room_margin: float          # every planned position stays at least this far inside the room box (the drones overshoot the plan)
     min_height: float           # minimum flight height
     takeoff_height: float       # hover height above the origin after our takeoff
     wall_thickness: float       # dP
@@ -35,6 +36,8 @@ class Params:
     seconds_per_metre: float    # speed limit, through leg durations
     max_accel: float
     assemble_slowdown: float    # the assemble and disassemble legs take this many times longer than their duration rule (>= 1)
+    morph_slowdown: float       # the morph legs (line <-> formation) take this many times longer than their duration rule (>= 1)
+    arrival_slowdown: float     # the last leg into the goal takes this many times longer than its duration rule (>= 1)
     max_speed: float
     hold_time: float
     plan_dt: float              # sample period of the plan
@@ -53,12 +56,14 @@ class Params:
             raise ValueError("room_min must be below room_max")
         if p.window_normal_axis not in ("x", "y", "z"):
             raise ValueError("window_normal_axis must be 'x', 'y' or 'z'")
+        if p.room_margin < 0 or np.any(2 * p.room_margin >= p.room_max - p.room_min):
+            raise ValueError("room_margin must be at least 0 and leave room inside the box")
         if not p.formation_min <= p.formation_side <= p.formation_max:
             raise ValueError("formation_side must lie in [formation_min, formation_max]")
         if not 0 <= p.leg_overlap < 1:
             raise ValueError("leg_overlap must be in [0, 1)")
-        if p.assemble_slowdown < 1:
-            raise ValueError("assemble_slowdown must be at least 1")
+        if min(p.assemble_slowdown, p.morph_slowdown, p.arrival_slowdown) < 1:
+            raise ValueError("assemble_slowdown, morph_slowdown and arrival_slowdown must be at least 1")
         for name in ("plan_dt", "seconds_per_metre", "max_accel", "max_speed", "break_radius"):
             if getattr(p, name) <= 0:
                 raise ValueError(f"{name} must be positive")

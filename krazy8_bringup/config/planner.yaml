@@ -6,6 +6,7 @@ planner_node:
     window_max_age: 1.0         # s: a window pose older than this (node time) is not used; the scenario and the mocap publish continuously (10 Hz in the sim)
     room_min: [-2.0, -2.0, 0.0]
     room_max: [2.0, 2.0, 2.0]
+    room_margin: 0.10          # m: every planned position stays this far inside the room; the drones overshoot the plan by up to 8 cm at the goal (B10)
     min_height: 0.50
     takeoff_height: 0.52        # 2 cm above min_height: the replan starts at the measured hover, which sags below 0.50 and would be refused (Juan's decision, 2026-12-07)
     wall_thickness: 0.10        # dP (guess)
@@ -27,7 +28,9 @@ planner_node:
     leg_overlap: 0.5            # legs overlap by half of the shorter one (guess)
     seconds_per_metre: 1.5
     max_accel: 3.0              # (guess)
-    assemble_slowdown: 1.5      # assemble and disassemble legs take this many times longer; B5: tracking error there was 0.1 m with the drones 0.25 m apart (guess)
+    assemble_slowdown: 3.0      # assemble and disassemble legs take this many times longer; B5: tracking error there was 0.1 m with the drones 0.25 m apart (guess)
+    morph_slowdown: 2.0         # the morph legs take this many times longer: less tracking error is left when the formation must hold the band (B10)
+    arrival_slowdown: 1.5       # the last leg into the goal takes this many times longer: the drones brake gently, so their tracking errors stay below the formation band (B10)
     max_speed: 2.0              # (guess)
     hold_time: 2.0
     plan_dt: 0.02

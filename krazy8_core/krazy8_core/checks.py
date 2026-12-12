@@ -17,7 +17,7 @@ class Violation:
     rule: str      # room, min_height, wall, speed, accel, separation, formation_band, downwash
     who: tuple     # (drone,) or (drone, drone)
     t: float       # time of the worst sample
-    value: float   # what was measured there (room: how far outside, m; wall: distance to the window axis)
+    value: float   # what was measured there (room: m inside the room shrunk by room_margin, negative: outside it; wall: distance to the window axis)
 
 
 def check_plan(plan, window, p) -> list:
@@ -33,7 +33,7 @@ def check_plan(plan, window, p) -> list:
     slab = p.wall_thickness / 2 + p.wall_clearance
     in_formation = np.isin(plan.label, ("formation", "hold"))
     for i, x in enumerate(plan.pos):
-        room = np.minimum(x - p.room_min, p.room_max - x).min(axis=1)
+        room = np.minimum(x - (p.room_min + p.room_margin), (p.room_max - p.room_margin) - x).min(axis=1)
         report("room", (i,), room, room)
         report("min_height", (i,), x[:, 2] - p.min_height, x[:, 2])
         r = radial_distance(x, window)

@@ -98,3 +98,21 @@ def test_plan_is_smooth_and_only_stops_at_the_hold(mission, params):
 def test_assemble_slowdown_makes_the_first_leg_gentler(mission, params):
     peak = lambda prm: np.linalg.norm(build(mission, prm, 3)[0].acc[:, :40], axis=2).max()  # the first 0.8 s
     assert peak(replace(params, assemble_slowdown=1.5)) < 0.7 * peak(replace(params, assemble_slowdown=1.0))
+
+
+def test_goal_too_close_to_a_wall_for_the_formation_is_refused(mission, params):
+    """room_margin: the group centre stays on the goal, so the plan fails where the formation does not fit."""
+    goal = [params.room_max[0] - params.room_margin - 0.05, 0.0, 1.0]  # 0.05 m inside the margin box
+    ok = {}
+    for n in (1, 2, 3):
+        plan, _, _ = build(mission, params, n, goal)
+        ok[n] = {v.rule for v in check_plan(plan, mission[0], params)}
+    assert ok[1] == set() and ok[3] == {"room"}  # a single drone sits on the centre, a triangle reaches 0.14 m further
+
+
+def test_arrival_slowdown_brakes_gently_and_costs_little_time(mission, params):
+    slow, fast = (build(mission, replace(params, arrival_slowdown=s), 3)[0] for s in (params.arrival_slowdown, 1.0))
+    hold = lambda plan: np.flatnonzero(plan.label == "hold")[0]  # noqa: E731
+    brake = lambda plan: np.linalg.norm(plan.acc[:, hold(plan) - 100:hold(plan)], axis=2).max()  # noqa: E731  last 2 s
+    assert brake(slow) < 0.7 * brake(fast)
+    assert slow.t[hold(slow)] < 1.2 * fast.t[hold(fast)]
