@@ -260,12 +260,18 @@ the world view.
 7. **Stopping.** After the last level the mission is `DONE`: Ctrl-C ends the launch. **Ctrl-C does not land anything:**
    it only stops our nodes. A drone in the air then gets no setpoints: the firmware levels out after 0.5 s and cuts the
    motors after 2 s (the handout also says the lab's daemon lands on a gap). So never Ctrl-C while a drone flies if
-   it can be avoided; to end a level early use the lab's `land` (see below) first.
+   it can be avoided; to end a level early use the manual landing (step 8) first.
 8. **Emergency.** Our safety node lands every flying drone by itself and shows the reason (wall hit, out of the room,
-   no pose for 0.2 s, two drones closer than 0.15 m...). On anything else, or if our nodes hang, the teacher decides:
-   an ordered landing from the lab side (`ros2 service call /cfN/land crazyflie_interfaces/srv/Land` or the lab's own
-   command), or the lab's emergency stop (cuts the motors). Whoever holds the emergency stop keeps it in reach during
-   the whole flight; Ctrl-C of our launch is not an emergency stop.
+   no pose for 0.2 s, two drones closer than 0.15 m...). To land everything by hand while our nodes run, publish a
+   safety event (the commander lands every flying drone, the mission ends `ABORTED`):
+   ```bash
+   ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local
+   ```
+   If our nodes are dead or hung, the teacher uses the lab's own landing or its emergency stop (cuts the motors);
+   whoever holds the emergency stop keeps it in reach during the whole flight. Ctrl-C of our launch is not an emergency
+   stop. The raw `notify_setpoints_stop` then `land` service calls are a last resort only: **between them the motors are
+   off and the drone falls** (1.00 m to 0.67 m in the sim with a 0.8 s gap). Details and the exact calls:
+   [`docs/lab-commands.md`](docs/lab-commands.md) step 8.
 
 ## Lab dry run without drones
 
