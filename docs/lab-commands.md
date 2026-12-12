@@ -1,7 +1,8 @@
 # Lab slot: commands in order (Jazzy laptop)
 
-Short version of the README's "Flying in the lab". Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only
-with a teacher. The lab's network details (domain, addresses) are in the lab handout and never in this repo.
+Short version of the README's "Flying in the lab". Every other command (sim, tests, watching a run):
+[`commands.md`](commands.md). Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only with a teacher.
+The lab's network details (domain, addresses) are in the lab handout and never in this repo.
 
 ## Once, before the slot (no lab needed)
 
@@ -45,8 +46,23 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ```
    and `levels:=1,2,3` runs all three.
 7. **End:** after `DONE`, Ctrl-C. **Ctrl-C does not land anything:** never use it while a drone flies.
-8. **Emergency:** our safety node lands by itself. Otherwise the teacher: `ros2 service call /cfN/land crazyflie_interfaces/srv/Land`
-   or the lab's own landing or motor cut. Keep the lab's emergency stop in reach the whole flight.
+8. **Emergency:** our safety node lands by itself. To land everything by hand while our nodes run, publish a safety
+   event (in a terminal opened as in step 1):
+   ```bash
+   ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local
+   ```
+   Our commander stops streaming and lands every flying drone (notify, then land, in milliseconds); every drone goes
+   `EMERGENCY` and the mission ends `ABORTED`. The command exits after 2 s and leaves nothing behind for a later launch.
+   If our nodes are dead or hung, the teacher uses **the lab's own landing or emergency stop**. Keep the lab's
+   emergency stop in reach the whole flight. Last resort only, the two raw calls, in this order (`height`: the drone's
+   home z from the log's `start / home` line; 0.06 here is an example):
+   ```bash
+   ros2 service call /cfN/notify_setpoints_stop crazyflie_interfaces/srv/NotifySetpointsStop "{group_mask: 0, remain_valid_millisecs: 100}"
+   ros2 service call /cfN/land crazyflie_interfaces/srv/Land "{group_mask: 0, height: 0.06, duration: {sec: 2, nanosec: 0}}"
+   ```
+   **Between the two calls the motors are off and the drone falls** (in the sim a 0.8 s gap dropped one from 1.00 m to
+   0.67 m). While our nodes run they do nothing: our 50 Hz stream cancels the land. All commands:
+   [`commands.md`](commands.md).
 
 ## Checked on this laptop (no lab)
 

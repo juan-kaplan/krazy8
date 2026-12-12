@@ -78,6 +78,8 @@ the only node that talks to the drones.
 
 ## Quick start
 
+Every command we run, sim and lab, one line each: [`docs/commands.md`](docs/commands.md).
+
 Clone into the `src/` folder of a colcon workspace and get the dependencies (Crazyswarm2, motion capture tracking and
 the Crazyflie firmware, pinned in `deps.repos`):
 
