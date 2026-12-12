@@ -1,7 +1,7 @@
 <p align="center">
   <img src="docs/krazy-8.webp" width="250" alt="Krazy-8, the character, in a nod to the project name">
   <br>
-  <sub>Krazy-8: the name is a nod to the character.</sub>
+  <sub>Krazy-8</sub>
 </p>
 
 # Krazy-8

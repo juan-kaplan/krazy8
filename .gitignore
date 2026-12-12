@@ -4,6 +4,7 @@ __pycache__/
 build/
 install/
 log/
+.vscode/
 
 # lab-specific or private config (copy config/lab.example to config/lab)
 krazy8_bringup/config/lab/
