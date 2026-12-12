@@ -195,7 +195,7 @@ class SafetyNode(Node):
                                 f"flies; landing the flying drones without it")
         streaming = [n for n, m in zip(self.state.drone_names, self.state.modes) if m == STREAMING]
         for n in self.flying_names():
-            origin = self.origins.get(n)
+            origin = self.origins.home(n)
             land_drone(self, self.land[n], self.notify[n] if n in streaming else None,
                        (0.0 if origin is None else origin[2]) + self.p["land_height"], self.p["land_duration"],
                        self.p["remain_valid_millisecs"], self.p["notify_wait"])

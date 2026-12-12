@@ -2,6 +2,7 @@
 # core's tests and plot tools: change both together. Lengths in m, times in s, angles in rad.
 planner_node:
   ros__parameters:
+    home_max_offset: 0.10       # m (horizontal): a drone farther than this from its first origin was moved by hand: the plan is refused
     window_max_age: 1.0         # s: a window pose older than this (node time) is not used; the scenario and the mocap publish continuously (10 Hz in the sim)
     room_min: [-2.0, -2.0, 0.0]
     room_max: [2.0, 2.0, 2.0]

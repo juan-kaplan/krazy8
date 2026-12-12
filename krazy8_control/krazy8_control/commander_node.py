@@ -153,7 +153,7 @@ class CommanderNode(Node):
             return job.finish(False, f"no pose or steady origin yet (moving, in the air or no pose): {missing}; "
                                      f"no takeoff service yet: {not_ready}")
         for n in job.drones:
-            z = self.origins.get(n)[2] + self.p["takeoff_height"]  # absolute height
+            z = self.origins.get(n)[2] + self.p["takeoff_height"]  # absolute height, from its start
             self.takeoff[n].call_async(Takeoff.Request(height=z, duration=Duration(
                 seconds=self.p["takeoff_duration"]).to_msg()))
         self.set_modes(HIGH_LEVEL, "takeoff", job.drones)
@@ -200,7 +200,7 @@ class CommanderNode(Node):
             if streaming:
                 self.set_modes(HIGH_LEVEL, "streaming stopped", streaming)
         for n in names:
-            origin = self.origins.get(n)
+            origin = self.origins.home(n)
             land_drone(self, self.land[n], self.notify[n] if n in streaming else None,
                        (0.0 if origin is None else origin[2]) + self.p["land_height"], self.p["land_duration"],
                        self.p["remain_valid_millisecs"], self.p["notify_wait"])
@@ -237,8 +237,8 @@ class CommanderNode(Node):
             ok = all(np.linalg.norm(self.hover_error(n)) <= self.p["takeoff_tolerance"] for n in job.drones)
             hold, timeout = self.p["settle_time"], self.p["takeoff_timeout"]
         else:
-            ok = all(n in self.latest and self.origins.get(n) is not None and self.latest[n].pose.position.z <=
-                     self.origins.get(n)[2] + self.p["land_height"] + self.p["landed_margin"] for n in job.drones)
+            ok = all(n in self.latest and self.origins.home(n) is not None and self.latest[n].pose.position.z <=
+                     self.origins.home(n)[2] + self.p["land_height"] + self.p["landed_margin"] for n in job.drones)
             hold, timeout = self.p["landed_time"], self.p["land_timeout"]
         job.since = held_since(job.since, ok, now)
         if held(job.since, now, hold):
@@ -249,7 +249,7 @@ class CommanderNode(Node):
             job.finish(False, "timeout")
 
     def hover_error(self, name):
-        """Vector from the drone to its hover point (origin + takeoff_height); large if a pose is missing."""
+        """Vector from the drone to its hover point (its start + takeoff_height); large if a pose is missing."""
         if name not in self.latest:
             return np.full(3, np.inf)
         origin, p = self.origins.get(name), self.latest[name].pose.position
