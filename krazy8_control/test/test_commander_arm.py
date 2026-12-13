@@ -1,7 +1,7 @@
 """CommanderNode's takeoff with `arm`, in-process against a fake Crazyswarm2 server node (real /<name>/arm and
 /<name>/takeoff services that record each call): with arm the level's drones are armed, and only then take off; a
-missing arm service or one that never answers refuses the takeoff and calls no takeoff; without arm nothing is armed.
-Needs the sourced ROS environment."""
+missing arm service or one that never answers refuses the takeoff and calls no takeoff; without arm nothing is armed; a
+safety event during the arm wait (the drones still IDLE) ends the takeoff in EMERGENCY and calls no takeoff. Needs the sourced ROS environment."""
 
 import threading
 import time
@@ -15,22 +15,26 @@ from geometry_msgs.msg import PoseStamped  # noqa: E402
 from krazy8_control.commander_node import CommanderNode  # noqa: E402
 from krazy8_control.job import Job  # noqa: E402
 from krazy8_msgs.action import SetMode  # noqa: E402
-from krazy8_msgs.msg import CommanderState  # noqa: E402
+from krazy8_msgs.msg import CommanderState, SafetyEvent  # noqa: E402
 from rclpy.callback_groups import ReentrantCallbackGroup  # noqa: E402
 from rclpy.executors import MultiThreadedExecutor  # noqa: E402
 from rclpy.node import Node  # noqa: E402
+from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy  # noqa: E402
 
 CONFIG = Path(__file__).parents[2] / "krazy8_bringup" / "config"
 DRONES = ["cf1", "cf2", "cf3"]  # common.yaml; the level flies cf1 and cf2
-IDLE, HIGH_LEVEL = CommanderState.IDLE, CommanderState.HIGH_LEVEL
+IDLE, HIGH_LEVEL, EMERGENCY = CommanderState.IDLE, CommanderState.HIGH_LEVEL, CommanderState.EMERGENCY
 
 
 class FakeServer(Node):
     """Crazyswarm2's per-drone services; `calls` is every call in the order it arrived, as (service, drone)."""
 
-    def __init__(self, arm=True, arm_answers=True):
+    def __init__(self, arm=True, arm_answers=True, safety_event_on_arm=False):
         super().__init__("fake_server")
         self.calls, group = [], ReentrantCallbackGroup()
+        self.safety_event_on_arm = safety_event_on_arm  # a manual landing (as the lab sheet's) the moment cf1 is armed
+        self.safety = self.create_publisher(SafetyEvent, "/krazy8/safety_event", QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         for n in DRONES:
             self.create_service(Takeoff, f"/{n}/takeoff", self.recorder("takeoff", n), callback_group=group)
             if arm:
@@ -39,6 +43,8 @@ class FakeServer(Node):
     def recorder(self, service, name, answers=True):
         def callback(request, response):
             self.calls.append((service, name))
+            if service == "arm" and name == "cf1" and self.safety_event_on_arm:
+                self.safety.publish(SafetyEvent(trigger="manual", text="manual landing"))
             if not answers:
                 time.sleep(2.0)  # longer than arm_timeout
             return response
@@ -51,10 +57,10 @@ def fly(tmp_path):
     returns the finished-or-running job and the server's calls."""
     executors = []
 
-    def run(arm, server):
+    def run(arm, server, arm_settle=0.1):
         params = tmp_path / "commander_test.yaml"
         params.write_text(f"commander_node:\n  ros__parameters:\n    arm: {str(arm).lower()}\n"
-                          "    arm_timeout: 0.5\n    arm_settle: 0.1\n    takeoff_height: 0.52\n")
+                          f"    arm_timeout: 0.5\n    arm_settle: {arm_settle}\n    takeoff_height: 0.52\n")
         rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
                          str(CONFIG / "commander.yaml"), "--params-file", str(params)])
         node = FakeServer(**server)
@@ -70,6 +76,7 @@ def fly(tmp_path):
         commander.origins.get = lambda name: [0.0, 0.0, 0.0]  # a steady origin on the floor
         job = Job(SetMode.Goal.TAKEOFF, commander.now())
         job.drones = ["cf1", "cf2"]
+        commander.job = job  # as execute() does
         commander.start_takeoff(job)
         time.sleep(0.3)  # let the takeoff calls arrive
         return commander, job, node.calls
@@ -106,3 +113,10 @@ def test_without_arm_nothing_is_armed(fly):
     commander, job, calls = fly(False, {})
     assert commander.arm == {} and not job.done.is_set()
     assert sorted(calls) == [("takeoff", "cf1"), ("takeoff", "cf2")]
+
+
+def test_a_safety_event_while_arming_stops_the_takeoff(fly):
+    commander, job, calls = fly(True, {"safety_event_on_arm": True}, arm_settle=1.0)  # the event arrives in the wait
+    assert job.done.is_set() and not job.ok and job.message == "emergency: safety: manual landing"
+    assert all(service == "arm" for service, _ in calls)  # no takeoff call
+    assert set(commander.modes.values()) == {EMERGENCY}

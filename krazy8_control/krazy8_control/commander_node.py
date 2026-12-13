@@ -16,8 +16,9 @@ notify_wait s).
 Topic /krazy8/commander_state (krazy8_msgs/CommanderState, reliable, transient local): on every change and every
 1 / state_rate s.
 Topic /krazy8/safety_event (krazy8_msgs/SafetyEvent, reliable, transient local) in: while flying (HIGH_LEVEL or
-STREAMING), an event lands the flying drones and switches every drone to EMERGENCY (reason "safety: <text>"). One that arrives while
-not flying (for example the latched one after a restart) is logged and ignored.
+STREAMING) or taking off (a TAKEOFF goal running, also while it arms), an event lands the flying drones and switches every
+drone to EMERGENCY (reason "safety: <text>"); a takeoff still arming then calls no takeoff. One that arrives otherwise
+(for example the latched one after a restart) is logged and ignored.
 Topic /krazy8/mission_heartbeat (std_msgs/Empty) in: while flying (HIGH_LEVEL or STREAMING), no heartbeat for
 mission_timeout lands the flying drones and switches every drone to EMERGENCY (reason mission_lost), which lasts
 until this node restarts.
@@ -77,7 +78,7 @@ class CommanderNode(Node):
         self.modes = {n: IDLE for n in self.names}
         self.reason = ""
         self.job = None
-        self.lock = threading.Lock()  # forwarding a setpoint vs leaving STREAMING
+        self.lock = threading.Lock()  # forwarding a setpoint vs leaving STREAMING; a takeoff vs an emergency
         self.setpoints, self.setpoints_at = None, 0.0  # latest Setpoints and when it arrived
         self.latest = {}  # drone name -> latest pose
         self.origins = Origins(self.names, self.p["origin_window"], self.p["origin_max_motion"],
@@ -157,18 +158,22 @@ class CommanderNode(Node):
             return job.finish(False, f"no pose or steady origin yet (moving, in the air or no pose): {missing}; "
                                      f"no takeoff service yet: {not_ready}")
         heights = {n: self.origins.get(n)[2] + self.p["takeoff_height"] for n in job.drones}  # absolute, from its start
-        refused = self.arm_drones(job.drones) if self.p["arm"] else None
+        refused = self.arm_drones(job) if self.p["arm"] else None
         if refused:
             return job.finish(False, f"takeoff refused, {refused}")
-        for n in job.drones:
-            self.takeoff[n].call_async(Takeoff.Request(height=heights[n], duration=Duration(
-                seconds=self.p["takeoff_duration"]).to_msg()))
-        self.set_modes(HIGH_LEVEL, "takeoff", job.drones)
+        with self.lock:  # an emergency waits for HIGH_LEVEL, so it lands these drones
+            if job.done.is_set():
+                return  # an emergency (a safety event) ended it while arming: no takeoff
+            for n in job.drones:
+                self.takeoff[n].call_async(Takeoff.Request(height=heights[n], duration=Duration(
+                    seconds=self.p["takeoff_duration"]).to_msg()))
+            self.set_modes(HIGH_LEVEL, "takeoff", job.drones)
 
-    def arm_drones(self, names):
-        """Arm these drones and wait arm_settle (the server answers once the request is sent, not once the drone is
-        armed). None if every one answered within arm_timeout, else why not. Runs in the action's thread."""
-        end = self.now() + self.p["arm_timeout"]
+    def arm_drones(self, job):
+        """Arm the job's drones and wait arm_settle (the server answers once the request is sent, not once the drone is
+        armed; the wait ends early if the job ends). None if every one answered within arm_timeout, else why not. Runs
+        in the action's thread."""
+        names, end = job.drones, self.now() + self.p["arm_timeout"]
         if not self.wait_until(lambda: all(self.arm[n].service_is_ready() for n in names), end):
             return f"no arm service: {[n for n in names if not self.arm[n].service_is_ready()]}"
         self.get_logger().info(f"arming {names}")
@@ -178,8 +183,8 @@ class CommanderNode(Node):
         failed = [n for n, c in calls.items() if c.exception() is not None]
         if failed:
             return f"arm failed: {failed}"
-        self.wait_until(lambda: False, self.now() + self.p["arm_settle"])
-        self.get_logger().info(f"armed {names}")
+        if not self.wait_until(job.done.is_set, self.now() + self.p["arm_settle"]):  # not ended by an emergency
+            self.get_logger().info(f"armed {names}")
         return None
 
     def wait_until(self, condition, end):
@@ -247,7 +252,8 @@ class CommanderNode(Node):
         self.publish_state()
 
     def on_safety_event(self, event):
-        if HIGH_LEVEL in self.modes.values() or STREAMING in self.modes.values():
+        taking_off = self.job is not None and not self.job.done.is_set() and self.job.mode == SetMode.Goal.TAKEOFF
+        if taking_off or HIGH_LEVEL in self.modes.values() or STREAMING in self.modes.values():
             self.emergency(f"safety: {event.text}")
         else:
             self.get_logger().info(f"safety event ignored, not flying: {event.text}")
