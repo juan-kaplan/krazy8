@@ -1,0 +1,4 @@
+# Lab overlay of commander.yaml.
+commander_node:
+  ros__parameters:
+    arm: true   # the lab's drones must be armed before each takeoff (the firmware disarms ~5 s after landing); a missing or failed arm refuses the takeoff. real.launch.py arm:=false overrides

@@ -1,6 +1,7 @@
 """MissionNode in-process with wait_for_goal (goal:=rviz), driven by hand (no planner, commander or follower): it waits in
 WAIT_GOAL, /krazy8/next_level starts the level there, a refused plan goes back to WAIT_GOAL (and stays ABORTED without
-wait_for_goal), BETWEEN does not start the next level by itself. Needs the sourced ROS environment."""
+wait_for_goal), BETWEEN does not start the next level by itself. Also: ABORTED is final, the late answer of a request
+that an emergency cut short changes nothing. Needs the sourced ROS environment."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,3 +105,32 @@ def test_without_wait_for_goal_nothing_changes(make):
     assert not next_level(node).success
     answer(node, False, REFUSED)
     assert node.state == "ABORTED"
+
+
+def late(node, ok, message=""):
+    """The answer of a goal that was out when the mission aborted."""
+    result = SimpleNamespace(ok=ok, message=message)
+    node.on_result(SimpleNamespace(result=lambda: SimpleNamespace(result=result)), "HOLD")
+
+
+def aborted_by_an_emergency(node, state):
+    node.state = state
+    node.on_commander(CommanderState(modes=[CommanderState.EMERGENCY], reason="safety: manual landing"))
+    assert node.state == "ABORTED"
+    node.entered = -1.0  # a second go() would reset it
+
+
+@pytest.mark.parametrize("ok", [False, True])
+def test_the_goal_an_emergency_cut_short_does_not_move_an_aborted_mission(make, ok):
+    node = make(wait_for_goal=False)
+    aborted_by_an_emergency(node, "OUTBOUND")
+    late(node, ok, "emergency: safety: manual landing")  # failed, or finished after all: neither moves it
+    assert node.state == "ABORTED" and node.entered == -1.0  # not entered twice, not left
+
+
+def test_a_late_plan_or_rejected_goal_does_not_move_an_aborted_mission(make):
+    node = make(wait_for_goal=False)
+    aborted_by_an_emergency(node, "REPLAN")
+    answer(node, True)
+    node.on_goal(SimpleNamespace(result=lambda: SimpleNamespace(accepted=False)), "HOLD")
+    assert node.state == "ABORTED" and node.entered == -1.0

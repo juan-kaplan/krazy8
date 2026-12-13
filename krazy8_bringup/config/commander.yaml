@@ -14,4 +14,7 @@ commander_node:
     land_timeout: 20.0
     setpoint_timeout: 0.3    # STREAMING: no setpoint for this long lands everyone (setpoints_lost); also how old the first one may be
     remain_valid_millisecs: 100   # notify_setpoints_stop: how long the drone keeps trusting the last setpoint
+    arm: false               # arm each takeoff's drones first (/<name>/arm); the sim has no arm service; on in lab.example (real.launch.py arm:=true|false overrides)
+    arm_timeout: 2.0         # s for every arm service to be there and answer, else the takeoff is refused
+    arm_settle: 1.0          # s between the arm answers and the takeoffs: the server answers once the request is sent, not once the drone is armed
     notify_wait: 0.3         # s: land after the notify answers, or after this long if it does not (a landing is never held back)

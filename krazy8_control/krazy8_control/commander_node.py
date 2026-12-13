@@ -3,7 +3,8 @@ on Crazyswarm2's per-drone services and topics. Modes: IDLE, HIGH_LEVEL, STREAMI
 
 Action /krazy8/set_mode (krazy8_msgs/SetMode) for the goal's drone_names (the others keep their mode and are never
 commanded): TAKEOFF (only if those drones are IDLE and each has an origin, its own steady pose on the floor taken before
-the first takeoff: takeoff to origin + takeoff_height, done when each has been
+the first takeoff; with `arm` it first arms them, /<name>/arm, and refuses the takeoff if a service is missing, an answer
+does not come within arm_timeout or a call fails, then waits arm_settle: takeoff to origin + takeoff_height, done when each has been
 within takeoff_tolerance of its hover point for settle_time), STREAM (only if those drones are HIGH_LEVEL, setpoints
 for them arrived within setpoint_timeout and each first position is within takeoff_tolerance of its drone; done at
 once) and LAND (to origin z + land_height; done when each has been at z <= origin z + land_height + landed_margin for
@@ -15,13 +16,15 @@ notify_wait s).
 Topic /krazy8/commander_state (krazy8_msgs/CommanderState, reliable, transient local): on every change and every
 1 / state_rate s.
 Topic /krazy8/safety_event (krazy8_msgs/SafetyEvent, reliable, transient local) in: while flying (HIGH_LEVEL or
-STREAMING), an event lands the flying drones and switches every drone to EMERGENCY (reason "safety: <text>"). One that arrives while
-not flying (for example the latched one after a restart) is logged and ignored.
+STREAMING) or taking off (a TAKEOFF goal running, also while it arms), an event lands the flying drones and switches every
+drone to EMERGENCY (reason "safety: <text>"); a takeoff still arming then calls no takeoff. One that arrives otherwise
+(for example the latched one after a restart) is logged and ignored.
 Topic /krazy8/mission_heartbeat (std_msgs/Empty) in: while flying (HIGH_LEVEL or STREAMING), no heartbeat for
 mission_timeout lands the flying drones and switches every drone to EMERGENCY (reason mission_lost), which lasts
 until this node restarts.
-Topic in: poses_topic (NamedPoseArray, best effort), a body per drone named like it. Services called: /<name>/takeoff, /<name>/land and /<name>/notify_setpoints_stop (crazyflie_interfaces).
-Parameters: drone_names, poses_topic, origin_window (s), origin_max_motion, origin_max_height (m: the origin is the mean of
+Topic in: poses_topic (NamedPoseArray, best effort), a body per drone named like it. Services called: /<name>/takeoff, /<name>/land and /<name>/notify_setpoints_stop (crazyflie_interfaces), and with
+`arm` /<name>/arm (never disarmed: the firmware disarms by itself after landing).
+Parameters: arm (bool), arm_timeout, arm_settle, drone_names, poses_topic, origin_window (s), origin_max_motion, origin_max_height (m: the origin is the mean of
 the last origin_window s of poses if they stayed within origin_max_motion and below origin_max_height), takeoff_height, takeoff_duration, takeoff_tolerance,
 settle_time, takeoff_timeout, land_height, land_duration, landed_margin, landed_time, land_timeout, state_rate,
 mission_timeout, setpoint_timeout, remain_valid_millisecs (of the notify service), notify_wait. All times are in node (sim) time.
@@ -29,11 +32,12 @@ The action runs in its own thread; a timer checks it.
 """
 
 import threading
+import time
 
 import numpy as np
 import rclpy
 from crazyflie_interfaces.msg import FullState
-from crazyflie_interfaces.srv import Land, NotifySetpointsStop, Takeoff
+from crazyflie_interfaces.srv import Arm, Land, NotifySetpointsStop, Takeoff
 from geometry_msgs.msg import Pose
 from krazy8_msgs.action import SetMode
 from krazy8_msgs.msg import CommanderState, SafetyEvent, Setpoints
@@ -52,8 +56,8 @@ from .landing import land_drone
 from .origin import Origins
 from .pose_input import PoseInput
 
-D, I, S, SA = (Parameter.Type.DOUBLE, Parameter.Type.INTEGER, Parameter.Type.STRING,
-                 Parameter.Type.STRING_ARRAY)
+B, D, I, S, SA = (Parameter.Type.BOOL, Parameter.Type.DOUBLE, Parameter.Type.INTEGER, Parameter.Type.STRING,
+                    Parameter.Type.STRING_ARRAY)
 IDLE, HIGH_LEVEL, STREAMING, EMERGENCY = (CommanderState.IDLE, CommanderState.HIGH_LEVEL, CommanderState.STREAMING,
                                           CommanderState.EMERGENCY)
 
@@ -66,7 +70,7 @@ class CommanderNode(Node):
                   ("takeoff_timeout", D), ("land_height", D), ("land_duration", D), ("landed_margin", D),
                   ("landed_time", D), ("land_timeout", D), ("state_rate", D), ("mission_timeout", D),
                   ("setpoint_timeout", D), ("remain_valid_millisecs", I), ("notify_wait", D), ("origin_window", D),
-                  ("origin_max_motion", D), ("origin_max_height", D)]
+                  ("origin_max_motion", D), ("origin_max_height", D), ("arm", B), ("arm_timeout", D), ("arm_settle", D)]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
@@ -74,7 +78,7 @@ class CommanderNode(Node):
         self.modes = {n: IDLE for n in self.names}
         self.reason = ""
         self.job = None
-        self.lock = threading.Lock()  # forwarding a setpoint vs leaving STREAMING
+        self.lock = threading.Lock()  # forwarding a setpoint vs leaving STREAMING; a takeoff vs an emergency
         self.setpoints, self.setpoints_at = None, 0.0  # latest Setpoints and when it arrived
         self.latest = {}  # drone name -> latest pose
         self.origins = Origins(self.names, self.p["origin_window"], self.p["origin_max_motion"],
@@ -90,6 +94,7 @@ class CommanderNode(Node):
         self.takeoff = {n: self.create_client(Takeoff, f"/{n}/takeoff") for n in self.names}
         self.land = {n: self.create_client(Land, f"/{n}/land") for n in self.names}
         self.notify = {n: self.create_client(NotifySetpointsStop, f"/{n}/notify_setpoints_stop") for n in self.names}
+        self.arm = {n: self.create_client(Arm, f"/{n}/arm") for n in self.names} if self.p["arm"] else {}
         self.state_pub = self.create_publisher(CommanderState, "/krazy8/commander_state", QoSProfile(
             depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self.action = ActionServer(self, SetMode, "/krazy8/set_mode", self.execute,
@@ -152,11 +157,41 @@ class CommanderNode(Node):
         if missing or not_ready:
             return job.finish(False, f"no pose or steady origin yet (moving, in the air or no pose): {missing}; "
                                      f"no takeoff service yet: {not_ready}")
-        for n in job.drones:
-            z = self.origins.get(n)[2] + self.p["takeoff_height"]  # absolute height, from its start
-            self.takeoff[n].call_async(Takeoff.Request(height=z, duration=Duration(
-                seconds=self.p["takeoff_duration"]).to_msg()))
-        self.set_modes(HIGH_LEVEL, "takeoff", job.drones)
+        heights = {n: self.origins.get(n)[2] + self.p["takeoff_height"] for n in job.drones}  # absolute, from its start
+        refused = self.arm_drones(job) if self.p["arm"] else None
+        if refused:
+            return job.finish(False, f"takeoff refused, {refused}")
+        with self.lock:  # an emergency in the meantime waits, then sees these drones HIGH_LEVEL and lands them
+            if job.done.is_set():
+                return  # an emergency (a safety event) ended it while arming: no takeoff
+            for n in job.drones:
+                self.takeoff[n].call_async(Takeoff.Request(height=heights[n], duration=Duration(
+                    seconds=self.p["takeoff_duration"]).to_msg()))
+            self.set_modes(HIGH_LEVEL, "takeoff", job.drones)
+
+    def arm_drones(self, job):
+        """Arm the job's drones and wait arm_settle (the server answers once the request is sent, not once the drone is
+        armed; the wait ends early if the job ends). None if every one answered within arm_timeout, else why not. Runs
+        in the action's thread."""
+        names, end = job.drones, self.now() + self.p["arm_timeout"]
+        if not self.wait_until(lambda: all(self.arm[n].service_is_ready() for n in names), end):
+            return f"no arm service: {[n for n in names if not self.arm[n].service_is_ready()]}"
+        self.get_logger().info(f"arming {names}")
+        calls = {n: self.arm[n].call_async(Arm.Request(arm=True)) for n in names}
+        if not self.wait_until(lambda: all(c.done() for c in calls.values()), end):
+            return f"no arm answer within arm_timeout: {[n for n, c in calls.items() if not c.done()]}"
+        failed = [n for n, c in calls.items() if c.exception() is not None]
+        if failed:
+            return f"arm failed: {failed}"
+        if not self.wait_until(job.done.is_set, self.now() + self.p["arm_settle"]):  # not ended by an emergency
+            self.get_logger().info(f"armed {names}")
+        return None
+
+    def wait_until(self, condition, end):
+        """Wait until condition() holds or node time reaches `end`; whether it holds."""
+        while not condition() and self.now() < end and rclpy.ok():
+            time.sleep(0.01)
+        return condition()
 
     def start_stream(self, job):
         sp = self.setpoints
@@ -217,19 +252,21 @@ class CommanderNode(Node):
         self.publish_state()
 
     def on_safety_event(self, event):
-        if HIGH_LEVEL in self.modes.values() or STREAMING in self.modes.values():
+        taking_off = self.job is not None and not self.job.done.is_set() and self.job.mode == SetMode.Goal.TAKEOFF
+        if taking_off or HIGH_LEVEL in self.modes.values() or STREAMING in self.modes.values():
             self.emergency(f"safety: {event.text}")
         else:
             self.get_logger().info(f"safety event ignored, not flying: {event.text}")
 
     def emergency(self, reason):
         """Land the flying drones, stop the running goal and stay in EMERGENCY (every drone)."""
-        flying = [n for n in self.names if self.modes[n] in (HIGH_LEVEL, STREAMING)]
+        with self.lock:  # a takeoff in its locked section either finishes first (its drones are flying here) or sees done
+            flying = [n for n in self.names if self.modes[n] in (HIGH_LEVEL, STREAMING)]
+            if self.job is not None:
+                self.job.finish(False, f"emergency: {reason}")
         self.get_logger().error(f"emergency: {reason}; landing {flying}")
-        self.send_land(flying)
+        self.send_land(flying)  # takes the lock again
         self.set_modes(EMERGENCY, reason, self.names)
-        if self.job is not None:
-            self.job.finish(False, f"emergency: {reason}")
 
     def check(self, job, now):
         """Finish the goal when its condition has held long enough, or on timeout."""

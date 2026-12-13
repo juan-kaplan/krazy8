@@ -8,7 +8,8 @@ commander for STREAM) -> OUTBOUND -> HOLD -> RETURN (one Follow goal each) -> LA
 floor and the window may move; the next level starts after next_level_wait s, or, whatever the wait, when someone
 calls /krazy8/next_level) -> PLANNING of the next level, and DONE after the last one. The plan of each level is made
 when the level starts, with the window where it is then. ABORTED when an action fails or the commander reports
-EMERGENCY (the next level never starts); after a failure in the air it asks for a landing.
+EMERGENCY (the next level never starts); after a failure in the air it asks for a landing. ABORTED and DONE are final:
+the answer of a request that was still out then (the goal an emergency cut short) is ignored.
 With wait_for_goal (goal:=rviz, someone clicks the goal in RViz): IDLE, once ready, goes to WAIT_GOAL instead of
 PLANNING; /krazy8/next_level starts the level there as in BETWEEN; BETWEEN never starts the next level by itself
 (next_level_wait is not used); a refused PLANNING goes back to WAIT_GOAL (the reasons are logged, nobody took off). A
@@ -100,6 +101,10 @@ class MissionNode(Node):
         """The drones of the current level (in BETWEEN, of the next one)."""
         return level_drones(self.p["drone_names"], self.p["levels"][min(self.i, len(self.p["levels"]) - 1)])
 
+    def over(self):
+        """The mission ended (ABORTED or DONE): nothing moves it any more."""
+        return self.state in ("ABORTED", "DONE")
+
     def go(self, state, why=""):
         self.get_logger().info(f"mission: {self.state} -> {state} {why}".rstrip())
         self.state, self.busy, self.entered = state, False, self.now()
@@ -117,7 +122,7 @@ class MissionNode(Node):
 
     def on_commander(self, msg):
         self.commander = msg
-        if CommanderState.EMERGENCY in msg.modes and self.state not in ("ABORTED", "DONE"):
+        if CommanderState.EMERGENCY in msg.modes and not self.over():
             self.go("ABORTED", f"(commander emergency: {msg.reason})")
 
     def follower_ready(self):
@@ -163,6 +168,8 @@ class MissionNode(Node):
         self.plan.call_async(Plan.Request(drone_names=self.drones(), starts=starts)).add_done_callback(self.on_plan)
 
     def on_plan(self, future):
+        if self.over():
+            return  # asked before the commander's emergency ended the mission
         response = future.result()
         if response.ok:
             self.get_logger().info(f"mission: plan {response.plan_id} accepted")
@@ -179,12 +186,16 @@ class MissionNode(Node):
             self.fail("plan refused")
 
     def on_goal(self, future, next_state):
+        if self.over():
+            return
         handle = future.result()
         if not handle.accepted:
             return self.fail("goal rejected")
         handle.get_result_async().add_done_callback(lambda f: self.on_result(f, next_state))
 
     def on_result(self, future, next_state):
+        if self.over():
+            return  # the goal the emergency cut short, answered late: ABORTED is not left, nor entered twice
         result = future.result().result
         if not result.ok:
             return self.fail(result.message)
