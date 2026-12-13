@@ -6,7 +6,8 @@ fly, in order; default: drone_names of the config), lab:=<folder>|none (overlays
 one in config/ (planner.yaml, common.yaml...) is applied after it; default: the installed lab.example; none: no overlay),
 goal:=x,y,z (starts goal_node; or set goal in the lab's goal.yaml), goal:=rviz (the mission waits in WAIT_GOAL and a
 click on RViz's 2D Goal Pose sets the goal and starts the level: goal_click_node, goal_click.yaml; needs rviz:=true),
-rviz:=true|false, use_sim_time:=false."""
+arm:=true|false (the commander arms each takeoff's drones first; default: `arm` of the config, false in commander.yaml,
+true in lab.example), rviz:=true|false, use_sim_time:=false."""
 
 from pathlib import Path
 
@@ -44,6 +45,9 @@ def nodes(context):
     if max(levels) > len(drone_names):
         raise RuntimeError(f"levels {levels} need {max(levels)} drones, drones is {drone_names}")
     planner, commander = merged("planner.yaml", "planner_node"), merged("commander.yaml", "commander_node")
+    if arg("arm") not in ("", "true", "false"):
+        raise RuntimeError(f"arm:=true|false, not {arg('arm')}")
+    arm = {"arm": arg("arm") == "true"} if arg("arm") else {}  # empty: the config's
 
     def own(*files):  # each config file, then the lab's of the same name if there is one
         return [str(p) for f in files for p in (config / f, lab / f) if p.parent == config or p.is_file()]
@@ -58,7 +62,7 @@ def nodes(context):
                                or section(lab / "goal.yaml", "goal_node").get("goal"))
     source = "from a click in RViz (2D Goal Pose)" if click else goal or "from the scenario or a topic (no goal_node)"
     actions = [LogInfo(msg=f"krazy8: drones {drone_names}, levels {levels}, lab config {lab if lab.is_dir() else 'none'}, "
-                           f"goal {source}")]
+                           f"goal {source}, arm {arm.get('arm', commander.get('arm', False))}")]
     if click:
         actions.append(Node(package="krazy8_bringup", executable="goal_click_node", output="screen",
                             parameters=node_params("goal_click.yaml")))
@@ -69,7 +73,7 @@ def nodes(context):
         Node(package="krazy8_control", executable="planner_node", output="screen", parameters=node_params("planner.yaml")),
         Node(package="krazy8_control", executable="follower_node", output="screen", parameters=node_params("follower.yaml")),
         Node(package="krazy8_control", executable="commander_node", output="screen",
-             parameters=node_params("commander.yaml", {"takeoff_height": planner["takeoff_height"]})),
+             parameters=node_params("commander.yaml", {"takeoff_height": planner["takeoff_height"]}, arm)),
         Node(package="krazy8_control", executable="mission_node", output="screen",
              parameters=node_params("mission.yaml", {"levels": levels, "wait_for_goal": click})),
         Node(package="krazy8_control", executable="safety_node", output="screen",
@@ -88,6 +92,7 @@ def generate_launch_description():
                               DeclareLaunchArgument("drones", default_value=""),
                               DeclareLaunchArgument("lab", default_value=""),
                               DeclareLaunchArgument("goal", default_value=""),
+                              DeclareLaunchArgument("arm", default_value=""),
                               DeclareLaunchArgument("rviz", default_value="true"),
                               DeclareLaunchArgument("use_sim_time", default_value="false"),
                               OpaqueFunction(function=nodes)])

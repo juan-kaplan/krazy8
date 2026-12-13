@@ -140,3 +140,15 @@ def test_goal_rviz_starts_the_click_node_and_the_mission_waits(launch):
         launch("real.launch.py", levels="1", rviz="false", lab="none", drones="", goal="rviz")
     sim = launch("sim.launch.py", levels="1,2", scenario="cross", rviz="true", goal="rviz")
     assert sim == real  # the sim runs the same nodes; its scenario's goal goes nowhere (a remapping)
+
+
+def test_arm_from_the_config_or_the_argument(launch):
+    lab = str(BRINGUP / "config" / "lab.example")
+    base = dict(levels="1", rviz="false", drones="", goal="")
+    assert launch("real.launch.py", lab="none", **base)["commander_node"]["arm"] is False
+    assert launch("real.launch.py", lab=lab, **base)["commander_node"]["arm"] is True  # a lab copy arms by default
+    assert launch("real.launch.py", lab=lab, arm="false", **base)["commander_node"]["arm"] is False
+    assert launch("real.launch.py", lab="none", arm="true", **base)["commander_node"]["arm"] is True
+    assert launch("sim.launch.py", levels="1", scenario="cross", rviz="false")["commander_node"]["arm"] is False
+    with pytest.raises(RuntimeError, match="arm:=true|false"):
+        launch("real.launch.py", lab="none", arm="yes", **base)
