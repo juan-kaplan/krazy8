@@ -8,3 +8,6 @@ log/
 
 # lab-specific or private config (copy config/lab.example to config/lab)
 krazy8_bringup/config/lab/
+
+# lab attempt logs and bags (kept in ~/Documents/robotica_avanzada/lab-logs/, outside the repo; never tracked)
+lab-logs/

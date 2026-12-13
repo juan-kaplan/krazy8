@@ -2,58 +2,91 @@
 
 Short version of the README's "Flying in the lab". Every other command (sim, tests, watching a run):
 [`commands.md`](commands.md). Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only with a teacher.
-The lab's network details (domain, addresses) are in the lab handout and never in this repo.
+The lab's network details (domain, addresses, the Fast DDS profile) are in the lab handout and never in this repo.
 
 ## Once, before the slot (no lab needed)
 
 ```bash
 cd ~/Documents/robotica_avanzada/crazyflie_ws
 cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/config/lab   # git-ignored; already made on this laptop
+cp -n src/krazy8/krazy8_bringup/config/lab.example/commander.yaml src/krazy8/krazy8_bringup/config/lab/   # arm: true (new in B14) into an older copy
+mkdir -p ~/Documents/robotica_avanzada/lab-logs   # every launch log and bag goes here, outside the repo
 ```
+
+The lab's Fast DDS profile file (from the handout; it holds this laptop's own IP) lives outside the repo, never in
+`src/`. Its path is used in step 1.
 
 Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in at the lab:
 - `planner.yaml`: `window_radius` (0.2286 is another group's number, not measured) and `window_normal_axis` (x).
 - `common.yaml`: `drone_names` (the drones the lab gives us, in order; or pass `drones:=` at launch).
-- the goal: clicked in RViz at the slot (`goal:=rviz`, step 4); its height is `goal_height` 1.0 m
+- the goal: clicked in RViz at the slot (`goal:=rviz`, step 5); its height is `goal_height` 1.0 m
   (`config/goal_click.yaml`; to change it, a `goal_click.yaml` with a `goal_click_node` section in `config/lab/`).
   Level-3 goals must be within 1.76 m of the centre in x and y (RViz draws the box).
 
 ## At the slot
 
-1. **Fresh terminal.** Neither discovery variable may be set (the laptop must see the lab's network), then the lab's domain:
+1. **Fresh terminals only**, for every terminal of the slot (launch, bag, checks, manual landing): open a new one, never
+   one used for the sim. A sim terminal may still have `ROS_LOCALHOST_ONLY` or `ROS_AUTOMATIC_DISCOVERY_RANGE` set
+   (then the laptop does not see the lab's network), and a lab terminal must not be reused for the sim later (the
+   profile variable would stay set). In each new terminal, before any `ros2` command:
    ```bash
    cd ~/Documents/robotica_avanzada/crazyflie_ws
    unset ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE
-   source src/krazy8/scripts/env.sh && source install/setup.bash
+   source src/krazy8/scripts/env.sh
    export ROS_DOMAIN_ID=<the lab's, from the handout>
+   export FASTRTPS_DEFAULT_PROFILES_FILE=<the lab's profile file, its full path>
+   ip -4 addr                                            # this laptop's IP on the lab's network now
+   grep -n "address" "$FASTRTPS_DEFAULT_PROFILES_FILE"   # the IP the profile holds: must be the same
+   ros2 daemon stop                                      # a daemon started with other settings would answer for them
    ```
-2. **The lab runs** its Crazyswarm2 server, the mocap and the drones. Drones on their pads, still. We never call `arm`.
+   **Compare the two IPs by eye.** If they differ (a new network lease), fix the IP in the profile file first, then
+   open the terminals again. `RMW_IMPLEMENTATION` must be unset (Fast DDS, the default) or the profile is not read.
+2. **The lab runs** its Crazyswarm2 server, the mocap and the drones. Drones on their pads, still. Nobody arms them by
+   hand: **the launch arms each level's drones before its takeoff** (`arm:=true`, also `arm: true` in the lab config's
+   `commander.yaml`; the firmware disarms about 5 s after each landing, so every level arms again). If a drone cannot
+   be armed (no arm service, no answer within `arm_timeout` 2 s, a failed call) the takeoff is refused and the mission
+   ends `ABORTED` with the reason, nobody in the air. Fallback, by hand, only if the launch cannot arm (a drone, every
+   field):
+   ```bash
+   ros2 service call /cf2/arm crazyflie_interfaces/srv/Arm "{arm: true}"
+   ```
+   then launch with `arm:=false`. The firmware disarms again about 5 s after each landing: arm again before each level.
 3. **Check the inputs** (all four must look right before launching):
    ```bash
    ros2 topic hz /poses                                  # about 100-120 Hz
    ros2 topic echo --once /vrpn_mocap/ventana1/pose      # the window, where it really is
-   ros2 service list | grep -E "cf[0-9]+/(takeoff|land|notify_setpoints_stop)"   # one of each per drone
+   ros2 service list | grep -E "cf[0-9]+/(arm|takeoff|land|notify_setpoints_stop)"   # one of each per drone
    ros2 topic info -v /cf3/cmd_full_state                # only the lab's subscriber; we are the only publisher
    ```
-4. **Launch** (level N flies the first N drones listed; RViz opens):
+4. **Record** (its own terminal, opened as in step 1; start it before the launch, Ctrl-C it after `DONE`). `<date>-<try>`
+   names each attempt, for example `2026-12-15-try1`:
    ```bash
-   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1 goal:=rviz \
-       lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
+   ros2 bag record -o ~/Documents/robotica_avanzada/lab-logs/<date>-<try>-bag -e "/rosout|/poses|/vrpn_mocap/.*|/goal/pose|/krazy8/.*|/cf[0-9]+/cmd_full_state"
    ```
+   The bag keeps `/rosout` (every node's log, ours and the lab's server), the mocap, the goal, all our topics and
+   what we streamed. It is outside the repo; bags never go in git.
+5. **Launch** (level N flies the first N drones listed; RViz opens), its output saved with `tee`:
+   ```bash
+   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1 goal:=rviz arm:=true \
+       lab:=$PWD/src/krazy8/krazy8_bringup/config/lab 2>&1 | tee -i ~/Documents/robotica_avanzada/lab-logs/<date>-<try>.log
+   ```
+   (`tee -i` keeps writing through Ctrl-C, so the shutdown lines are saved too.) The first line says `arm True`.
    **Wait for `WAIT_GOAL`**: the log says `mission: IDLE -> WAIT_GOAL`, RViz shows `WAIT_GOAL, level 1` above
    the room. Nothing takes off yet.
-5. **Click the goal:** in RViz pick **2D Goal Pose** (toolbar) and click on the floor inside the green rectangle (for 2
+6. **Click the goal:** in RViz pick **2D Goal Pose** (toolbar) and click on the floor inside the green rectangle (for 2
    or 3 drones, inside the inner one); the arrow's direction does not matter. The click starts the level. **Read the
-   log before the takeoff:** the window the planner read and `start / home: ...` per drone. A refused goal logs
+   log before the takeoff:** the window the planner read and `start / home: ...` per drone; then `arming [...]`,
+   `armed [...]` (about 1 s, `arm_settle`) and the takeoff. A refused goal logs
    `mission: refused: <reason>` and goes back to `WAIT_GOAL` without moving: click again. A click while a level plans
    or flies is ignored (`click ... ignored`). (Without RViz: `goal:=x,y,z` and `rviz:=false`, as before: the level
    starts at once, and `no pose yet`, `no steady origin yet` or `no takeoff service yet` end it `ABORTED` without
    moving.)
-6. **Between levels** (`BETWEEN`, drones on the floor): move the window, then click the next goal with 2D Goal Pose
+7. **Between levels** (`BETWEEN`, drones on the floor): move the window, then click the next goal with 2D Goal Pose
    (or keep the last goal with `ros2 service call /krazy8/next_level std_srvs/srv/Trigger`); `levels:=1,2,3` runs all
    three.
-7. **End:** after `DONE`, Ctrl-C. **Ctrl-C does not land anything:** never use it while a drone flies.
-8. **Emergency:** our safety node lands by itself. To land everything by hand while our nodes run, publish a safety
+8. **End:** after `DONE`, Ctrl-C the launch, then the bag. **Ctrl-C does not land anything:** never use it while a drone
+   flies. Check that both files are there: `ls -l ~/Documents/robotica_avanzada/lab-logs/`.
+9. **Emergency:** our safety node lands by itself. To land everything by hand while our nodes run, publish a safety
    event (in a terminal opened as in step 1):
    ```bash
    ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local

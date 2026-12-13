@@ -21,7 +21,9 @@ Any number of your own for sim runs (every terminal of one run the same); in the
 export ROS_LOCALHOST_ONLY=1
 ```
 Humble, sim runs only: keep the run on this computer. Jazzy: `export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` instead.
-In the lab neither may be set: `unset ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE`.
+**The lab gets new terminals**, never one used for the sim (or the other way round): in the lab neither variable may be
+set, and the lab's Fast DDS profile must be (`FASTRTPS_DEFAULT_PROFILES_FILE`, its IP checked against `ip -4 addr`);
+a sim terminal must not have the profile. The lab's terminal setup: [`lab-commands.md`](lab-commands.md) step 1.
 
 ## Build and tests
 
@@ -34,7 +36,7 @@ little changed.
 ```bash
 python3 -m pytest -q src/krazy8/krazy8_core src/krazy8/krazy8_control src/krazy8/krazy8_bringup src/krazy8/krazy8_sim
 ```
-The full suite: `118 passed`, about 3 s.
+The full suite: `144 passed`, about 8 s.
 
 ```bash
 PYTHONPATH=src/krazy8/krazy8_core python3 -m pytest -q src/krazy8/krazy8_core
@@ -268,7 +270,17 @@ While our nodes run they do nothing at all: our 50 Hz stream cancels the land.
 
 ## The lab
 
-The slot, in order: [`lab-commands.md`](lab-commands.md). Two checks without the lab:
+The slot, in order: [`lab-commands.md`](lab-commands.md): new terminals with the lab's domain and Fast DDS profile,
+the bag (with `/rosout`) and the launch output (`tee`) saved in `~/Documents/robotica_avanzada/lab-logs/`, and
+`arm:=true` (the commander arms each level's drones before its takeoff; a drone it cannot arm refuses the takeoff).
+
+```bash
+ros2 service call /cf1/arm crazyflie_interfaces/srv/Arm "{arm: true}"
+```
+Arms one drone by hand: only a fallback if the launch cannot (then `arm:=false`). The answer is empty; the lab's
+server logs `[cf1] arm(1)`. The firmware disarms about 5 s after each landing.
+
+Two checks without the lab:
 
 ```bash
 ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0 rviz:=false

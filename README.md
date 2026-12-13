@@ -212,7 +212,7 @@ the landing on ORIGEN, no pose gap, no safety event or EMERGENCY, and the level 
 Flights only in assigned slots with a teacher. The lab runs Crazyswarm2 and the mocap on its ground station; we run
 **our nodes only** (`real.launch.py`) on our computer, on the lab's ROS graph. How to join that graph (network, DDS
 profile, domain) is in the lab handout: **see the lab handout**; none of it is in this repo. Not checked in a real
-slot yet: the service names below follow the stock Crazyswarm2 (`/cfN/takeoff`, `/cfN/land`,
+slot yet: the service names below follow the stock Crazyswarm2 (`/cfN/arm`, `/cfN/takeoff`, `/cfN/land`,
 `/cfN/notify_setpoints_stop`, and we publish `/cfN/cmd_full_state`).
 
 **Before the slot (once):** copy the template and edit it. `config/lab/` is git-ignored, so it is the place for anything
@@ -223,31 +223,45 @@ cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/con
 ```
 
 Each file there overlays the config file of the same name (`common.yaml`: drones and topics; `planner.yaml`: window
-radius and normal axis; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: a fixed goal
+radius and normal axis; `commander.yaml`: `arm: true`; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: a fixed goal
 for `goal_node`; a `goal_click.yaml` there would overlay the clicked goal's height, 1.0 m).
 Every value has a comment with its source or "to confirm". The merged planner values also reach the safety node and
 the world view.
 
 **At the slot:**
 
-1. Environment, in a fresh shell on our computer (Humble here; on Juan's laptop Jazzy, see
-   [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md); the commands in order are in [`docs/lab-commands.md`](docs/lab-commands.md)): `source src/krazy8/scripts/env.sh`, then join the lab's graph
-   as the handout says (the lab needs `ROS_LOCALHOST_ONLY` **and** `ROS_AUTOMATIC_DISCOVERY_RANGE` unset, or the laptop will not see the lab's
-   network; set the domain as the handout says). For sim runs only: `ROS_LOCALHOST_ONLY=1` on Humble,
-   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` on Jazzy (where `ROS_LOCALHOST_ONLY` is deprecated).
-2. The lab must be running its Crazyswarm2 server, the mocap and the drones (its own preflight). We never call `arm`.
+1. Environment, in a **new terminal** for each terminal of the slot, never one used for the sim (Humble here; on Juan's
+   laptop Jazzy, see [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md); the commands in order are in
+   [`docs/lab-commands.md`](docs/lab-commands.md), step 1): `source src/krazy8/scripts/env.sh`, then join the lab's
+   graph as the handout says: `ROS_LOCALHOST_ONLY` **and** `ROS_AUTOMATIC_DISCOVERY_RANGE` unset (or the laptop will
+   not see the lab's network), the lab's domain, and `FASTRTPS_DEFAULT_PROFILES_FILE` pointing at the lab's Fast DDS
+   profile file (kept outside the repo). The profile holds the laptop's own IP: check it against `ip -4 addr` in every
+   new terminal and fix the file first if it changed. For sim runs only, in other terminals: `ROS_LOCALHOST_ONLY=1` on
+   Humble, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` on Jazzy (where `ROS_LOCALHOST_ONLY` is deprecated), and no
+   profile variable.
+2. The lab must be running its Crazyswarm2 server, the mocap and the drones (its own preflight). **The launch arms each
+   level's drones before its takeoff** (`arm:=true`, or `arm: true` in the lab config's `commander.yaml`): the commander
+   calls `/cfN/arm` for the level's drones, waits for every answer (`arm_timeout` 2 s) and `arm_settle` (1 s: the server
+   answers once the request is sent, not once the drone is armed), then takes off. It never disarms: the firmware
+   disarms about 5 s after landing, so every level arms again. No arm service, no answer or a failed call refuses the
+   takeoff with the reason (the mission ends `ABORTED`, nobody in the air). The manual arm call, as a fallback, is in
+   [`docs/lab-commands.md`](docs/lab-commands.md) step 2. `arm` is off by default (`commander.yaml`, and the sim,
+   which has no arm service).
 3. Check the inputs before takeoff:
    ```bash
    ros2 topic hz /poses                          # about 100-120 Hz
    ros2 topic echo --once /vrpn_mocap/ventana1/pose   # the window, where it really is
-   ros2 service list | grep -E "cf[0-9]+/(takeoff|land|notify_setpoints_stop)"   # one of each per drone
+   ros2 service list | grep -E "cf[0-9]+/(arm|takeoff|land|notify_setpoints_stop)"   # one of each per drone
    ros2 topic info -v /cf3/cmd_full_state        # only the lab's subscriber: we are the only publisher
    ```
    The drones must be on their pads and still: each drone's origin is its own pose on the pad (steady for 1 s).
-4. Launch (the drones the lab gave us, in order; a level N flies the first N), then click the goal in RViz:
+4. Launch (the drones the lab gave us, in order; a level N flies the first N), then click the goal in RViz. **Every
+   attempt is logged** in `~/Documents/robotica_avanzada/lab-logs/`, outside the repo: the launch output through
+   `tee`, and a bag with `/rosout` started before it (the exact lines: [`docs/lab-commands.md`](docs/lab-commands.md)
+   steps 4 and 5):
    ```bash
-   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=rviz \
-       lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
+   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=rviz arm:=true \
+       lab:=$PWD/src/krazy8/krazy8_bringup/config/lab 2>&1 | tee -i ~/Documents/robotica_avanzada/lab-logs/<date>-<try>.log
    ```
    RViz opens, the drones stay on the floor and the mission waits in `WAIT_GOAL` (the log says `IDLE -> WAIT_GOAL`;
    RViz shows `WAIT_GOAL, level 1` and `click 2D Goal Pose` above the room). Pick **2D Goal Pose** in RViz's toolbar and click the goal on the
@@ -261,7 +275,8 @@ the world view.
    without `goal:=`). `lab:=` defaults to the installed `lab.example`; `lab:=none` applies no overlay.
 5. In the log, before the first takeoff, the planner prints the window it read and `start / home: ...` (each drone's pad
    pose and where it will return and land). Check them against reality. If something is missing the mission refuses
-   (`no pose yet on ...`, `no steady origin yet ...`, `no takeoff service yet ...`) and ends `ABORTED` without moving.
+   (`no pose yet on ...`, `no steady origin yet ...`, `no takeoff service yet ...`, `takeoff refused, no arm service`
+   or `no arm answer`) and ends `ABORTED` without moving.
 6. Between levels the mission waits in `BETWEEN` with the drones on the floor (`/krazy8/mission_status`). Move the
    window if needed, then click the next level's goal with 2D Goal Pose (`goal:=rviz`), or give the go with the last
    goal:
