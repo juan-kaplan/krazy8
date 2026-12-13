@@ -81,8 +81,21 @@ def test_sim_runs_the_lab_nodes_with_the_same_parameters(launch):
     sim = launch("sim.launch.py", levels="1,2", scenario="cross", rviz="false")
     real = launch("real.launch.py", levels="1,2", lab="none", rviz="false", use_sim_time="true", drones="", goal="")
     assert set(real) == {"planner_node", "follower_node", "commander_node", "mission_node", "safety_node",
-                         "world_view_node"}
+                         "world_view_node", "window_relay"}
     assert sim == real
+    assert real["window_relay"]["window_topic"] == "/krazy8/window" and real["window_relay"]["window_body"] == "Ventana1"
+    assert real["planner_node"]["window_topic"] == real["window_relay"]["window_topic"]  # the consumers read the relay's topic
+
+
+def test_the_lab_example_reads_the_window_from_our_relay(launch):
+    real = launch("real.launch.py", levels="1", rviz="false", lab=str(BRINGUP / "config" / "lab.example"), drones="", goal="")
+    assert real["window_relay"]["window_topic"] == real["safety_node"]["window_topic"] == "/krazy8/window"
+    assert real["window_relay"]["poses_topic"] == "/poses"
+
+
+def test_relay_false_starts_no_relay(launch):
+    real = launch("real.launch.py", levels="1", rviz="false", lab="none", drones="", goal="", relay="false")
+    assert "window_relay" not in real
 
 
 def test_real_is_on_wall_time_by_default(launch):

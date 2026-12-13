@@ -6,8 +6,9 @@ fly, in order; default: drone_names of the config), lab:=<folder>|none (overlays
 one in config/ (planner.yaml, common.yaml...) is applied after it; default: the installed lab.example; none: no overlay),
 goal:=x,y,z (starts goal_node; or set goal in the lab's goal.yaml), goal:=rviz (the mission waits in WAIT_GOAL and a
 click on RViz's 2D Goal Pose sets the goal and starts the level: goal_click_node, goal_click.yaml; needs rviz:=true),
-arm:=true|false (the commander arms each takeoff's drones first; default: `arm` of the config, false in commander.yaml,
-true in lab.example), rviz:=true|false, use_sim_time:=false."""
+relay:=true|false (default true: window_relay makes window_topic from the window_body of /poses; false only to point
+window_topic at another source for a test), arm:=true|false (the commander arms each takeoff's drones first; default: `arm`
+of the config, false in commander.yaml, true in lab.example), rviz:=true|false, use_sim_time:=false."""
 
 from pathlib import Path
 
@@ -69,7 +70,9 @@ def nodes(context):
     elif goal:
         actions.append(Node(package="krazy8_bringup", executable="goal_node", output="screen", parameters=shared + [
             {**section(lab / "goal.yaml", "goal_node"), "goal": goal}]))
-    return actions + [
+    relay = [Node(package="krazy8_bringup", executable="window_relay", output="screen", parameters=node_params("window_relay.yaml"))] \
+        if arg("relay") != "false" else []
+    return actions + relay + [
         Node(package="krazy8_control", executable="planner_node", output="screen", parameters=node_params("planner.yaml")),
         Node(package="krazy8_control", executable="follower_node", output="screen", parameters=node_params("follower.yaml")),
         Node(package="krazy8_control", executable="commander_node", output="screen", name="commander_node", namespace="/",
@@ -95,6 +98,7 @@ def generate_launch_description():
                               DeclareLaunchArgument("lab", default_value=""),
                               DeclareLaunchArgument("goal", default_value=""),
                               DeclareLaunchArgument("arm", default_value=""),
+                              DeclareLaunchArgument("relay", default_value="true"),
                               DeclareLaunchArgument("rviz", default_value="true"),
                               DeclareLaunchArgument("use_sim_time", default_value="false"),
                               OpaqueFunction(function=nodes)])

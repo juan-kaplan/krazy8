@@ -32,7 +32,7 @@ class Rig:
         self.planner = PlannerNode()
         self.fake = rclpy.create_node("fake_inputs")
         self.pose_pub = self.fake.create_publisher(NamedPoseArray, "/poses", BEST_EFFORT)
-        self.window_pub = self.fake.create_publisher(PoseStamped, "/vrpn_mocap/ventana1/pose", BEST_EFFORT)
+        self.window_pub = self.fake.create_publisher(PoseStamped, "/krazy8/window", BEST_EFFORT)
         self.goal_pub = self.fake.create_publisher(PoseStamped, "/goal/pose", 10)
         self.client = self.fake.create_client(Plan, "/krazy8/make_plan")
         self.position = HOME.copy()

@@ -225,7 +225,8 @@ cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/con
 Each file there overlays the config file of the same name (`common.yaml`: drones and topics; `planner.yaml`: window
 radius and normal axis; `commander.yaml`: `arm: true`; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: a fixed goal
 for `goal_node`; a `goal_click.yaml` there would overlay the clicked goal's height, 1.0 m).
-Every value has a comment with its source or "to confirm". The merged planner values also reach the safety node and
+Every value has a comment with its source or "to confirm". If your own `config/lab/common.yaml` (git-ignored) still has a
+`window_topic:` that points at another group's topic, delete that line: the default `/krazy8/window` is ours. The merged planner values also reach the safety node and
 the world view.
 
 **At the slot:**
@@ -250,10 +251,18 @@ the world view.
 3. Check the inputs before takeoff:
    ```bash
    ros2 topic hz /poses                          # about 100-120 Hz
-   ros2 topic echo --once /vrpn_mocap/ventana1/pose   # the window, where it really is
+   ros2 topic echo --once /krazy8/window         # the window, where it really is (our relay's topic)
    ros2 service list | grep -E "cf[0-9]+/(arm|takeoff|land|notify_setpoints_stop)"   # one of each per drone
    ros2 topic info -v /cf3/cmd_full_state        # only the lab's subscriber: we are the only publisher
    ```
+   The window comes only from the lab's own `/poses`: since 7 Dec there is no `/vrpn_mocap/*` topic, and we do not depend
+   on another group's node. `real.launch.py` starts `window_relay` (`krazy8_bringup`), which republishes the body
+   `Ventana1` of `/poses` (`window_body` in `common.yaml`) as a `PoseStamped` on `/krazy8/window` (`window_topic`), the
+   topic every node of ours reads. Its warnings (in the launch output, node `window_relay`): "the window body 'Ventana1'
+   is not in /poses; bodies seen: [...]" = the mocap runs but has no body with that name (fix `window_body` or the rigid
+   body's name; it repeats only if the list of names changes); "no message on /poses" = the mocap stream is down or not
+   reaching this laptop (check the domain and the profile file). The window must not be missing at takeoff: the planner
+   refuses a window older than `window_max_age`.
    The drones must be on their pads and still: each drone's origin is its own pose on the pad (steady for 1 s).
 4. Launch (the drones the lab gave us, in order; a level N flies the first N), then click the goal in RViz. **Every
    attempt is logged** in `~/Documents/robotica_avanzada/lab-logs/`, outside the repo: the launch output through
@@ -306,7 +315,7 @@ window bag and launch our nodes on wall time (no `--clock`):
 
 ```bash
 export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1   # Jazzy: ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST instead
-ros2 bag play <bag> --topics /poses /vrpn_mocap/ventana1/pose
+ros2 bag play <bag> --topics /poses   # the window is its body Ventana1; the relay makes /krazy8/window
 ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0 rviz:=false
 ```
 
@@ -344,13 +353,16 @@ only reads, apart from the backup landing when the commander is gone):
 
 ```mermaid
 flowchart LR
-    SC[scenario_node] -->|"/vrpn_mocap/ventana1/pose, /goal/pose"| P[planner_node]
+    SC[scenario_node] -->|"/goal/pose"| P[planner_node]
+    SC -->|"/krazy8/sim_window"| SP
+    SP -->|"/poses (with the body Ventana1)"| WR[window_relay]
+    WR -->|/krazy8/window| P
     SIM[crazyflie_sim server] -->|TF world to cfN| SP[sim_pose_node]
     SP -->|/poses| P
     SP -->|/poses| CMD[commander_node]
     SP -->|/poses| M[mission_node]
     SP -->|/poses| WV[world_view_node]
-    SC -->|/vrpn_mocap/ventana1/pose| WV
+    WR -->|/krazy8/window| WV
     M -->|"service /krazy8/make_plan"| P
     P -->|"/krazy8/plan (latched)"| WV
     P -->|"/krazy8/plan (latched)"| F
@@ -365,7 +377,7 @@ flowchart LR
     CMD -->|"/cfN/cmd_full_state (while STREAMING)"| SIM
     WV -->|/krazy8/world_markers| RV[RViz]
     SP -->|/poses| SAF[safety_node]
-    SC -->|/vrpn_mocap/ventana1/pose| SAF
+    WR -->|/krazy8/window| SAF
     F -->|/krazy8/setpoints| SAF
     CMD -->|"/krazy8/commander_state (latched)"| SAF
     CMD -->|"/krazy8/commander_state (latched)"| WV
