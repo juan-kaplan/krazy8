@@ -1,7 +1,8 @@
 """CommanderNode's takeoff with `arm`, in-process against a fake Crazyswarm2 server node (real /<name>/arm and
 /<name>/takeoff services that record each call): with arm the level's drones are armed, and only then take off; a
 missing arm service or one that never answers refuses the takeoff and calls no takeoff; without arm nothing is armed; a
-safety event during the arm wait (the drones still IDLE) ends the takeoff in EMERGENCY and calls no takeoff. Needs the sourced ROS environment."""
+safety event during the arm wait (the drones still IDLE) ends the takeoff in EMERGENCY and calls no takeoff; an
+emergency while the takeoff holds the lock waits for it and lands its drones. Needs the sourced ROS environment."""
 
 import threading
 import time
@@ -120,3 +121,32 @@ def test_a_safety_event_while_arming_stops_the_takeoff(fly):
     assert job.done.is_set() and not job.ok and job.message == "emergency: safety: manual landing"
     assert all(service == "arm" for service, _ in calls)  # no takeoff call
     assert set(commander.modes.values()) == {EMERGENCY}
+
+
+@pytest.fixture
+def commander(tmp_path):
+    params = tmp_path / "commander_test.yaml"
+    params.write_text("commander_node:\n  ros__parameters:\n    arm: true\n    takeoff_height: 0.52\n")
+    rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
+                     str(CONFIG / "commander.yaml"), "--params-file", str(params)])
+    node = CommanderNode()
+    yield node
+    node.destroy_node()
+    rclpy.try_shutdown()
+
+
+def test_an_emergency_during_the_locked_takeoff_lands_its_drones(commander):
+    landed = []
+    commander.send_land = lambda names: landed.append(list(names))
+    commander.job = job = Job(SetMode.Goal.TAKEOFF, commander.now())
+    job.drones = ["cf1", "cf2"]
+    commander.lock.acquire()  # start_takeoff's locked section: job.done was not set, the takeoffs are being called
+    emergency = threading.Thread(target=commander.emergency, args=("safety: manual landing",))
+    emergency.start()
+    emergency.join(0.3)
+    assert emergency.is_alive() and landed == [] and not job.done.is_set()  # it waits for the takeoff
+    commander.set_modes(HIGH_LEVEL, "takeoff", job.drones)  # the end of that section
+    commander.lock.release()
+    emergency.join(2.0)
+    assert landed == [["cf1", "cf2"]]  # the drones that just took off are landed
+    assert set(commander.modes.values()) == {EMERGENCY} and job.message == "emergency: safety: manual landing"

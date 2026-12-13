@@ -161,7 +161,7 @@ class CommanderNode(Node):
         refused = self.arm_drones(job) if self.p["arm"] else None
         if refused:
             return job.finish(False, f"takeoff refused, {refused}")
-        with self.lock:  # an emergency waits for HIGH_LEVEL, so it lands these drones
+        with self.lock:  # an emergency in the meantime waits, then sees these drones HIGH_LEVEL and lands them
             if job.done.is_set():
                 return  # an emergency (a safety event) ended it while arming: no takeoff
             for n in job.drones:
@@ -260,12 +260,13 @@ class CommanderNode(Node):
 
     def emergency(self, reason):
         """Land the flying drones, stop the running goal and stay in EMERGENCY (every drone)."""
-        flying = [n for n in self.names if self.modes[n] in (HIGH_LEVEL, STREAMING)]
+        with self.lock:  # a takeoff in its locked section either finishes first (its drones are flying here) or sees done
+            flying = [n for n in self.names if self.modes[n] in (HIGH_LEVEL, STREAMING)]
+            if self.job is not None:
+                self.job.finish(False, f"emergency: {reason}")
         self.get_logger().error(f"emergency: {reason}; landing {flying}")
-        self.send_land(flying)
+        self.send_land(flying)  # takes the lock again
         self.set_modes(EMERGENCY, reason, self.names)
-        if self.job is not None:
-            self.job.finish(False, f"emergency: {reason}")
 
     def check(self, job, now):
         """Finish the goal when its condition has held long enough, or on timeout."""
