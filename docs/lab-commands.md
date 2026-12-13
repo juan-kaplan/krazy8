@@ -51,6 +51,9 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ros2 service call /cf2/arm crazyflie_interfaces/srv/Arm "{arm: true}"
    ```
    then launch with `arm:=false`. The firmware disarms again about 5 s after each landing: arm again before each level.
+   **An unarmed takeoff** shows in the lab server's log (another group's bag, 10 Dec) as `takeoff refused by the
+   firmware: EBUSY (16), the supervisor does not allow flight (not armed, ...)`: the drone stays on the floor and our
+   takeoff ends `timeout` after `takeoff_timeout` 20 s (our commander does not see that refusal). Arm and try again.
 3. **Check the inputs** (all four must look right before launching):
    ```bash
    ros2 topic hz /poses                                  # about 100-120 Hz
