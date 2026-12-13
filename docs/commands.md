@@ -299,7 +299,7 @@ The bag replay dry run (README, "Lab dry run without drones"): the real window b
 time in another.
 
 ```bash
-ros2 bag play ~/Documents/robotica_avanzada/research-scratch/b7-lab-fit/data/2026-12-04_lab_mision-cf3_ventana-real/rosbag2_2026_12_04-17_12_42 --topics /poses /vrpn_mocap/ventana1/pose
+ros2 bag play ~/Documents/robotica_avanzada/research-scratch/b7-lab-fit/data/2026-12-04_lab_mision-cf3_ventana-real/rosbag2_2026_12_04-17_12_42 --topics /poses
 ```
 68 s of the lab's mocap with the real window (any bag with `/poses` and the window works).
 

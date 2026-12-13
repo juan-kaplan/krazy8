@@ -1,0 +1,6 @@
+window_relay:
+  ros__parameters:
+    frame_id: world         # header frame of the relayed PoseStamped
+    missing_timeout: 3.0    # s without the window body in /poses before the warning
+    poses_timeout: 2.0      # s without any /poses message before the warning
+    check_period: 1.0       # s between checks

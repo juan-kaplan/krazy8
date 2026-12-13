@@ -57,14 +57,23 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
 3. **Check the inputs** (all four must look right before launching):
    ```bash
    ros2 topic hz /poses                                  # about 100-120 Hz
-   ros2 topic echo --once /vrpn_mocap/ventana1/pose      # the window, where it really is
+   ros2 topic echo --once /krazy8/window                 # the window, where it really is (needs window_relay: see below)
    ros2 service list | grep -E "cf[0-9]+/(arm|takeoff|land|notify_setpoints_stop)"   # one of each per drone
    ros2 topic info -v /cf3/cmd_full_state                # only the lab's subscriber; we are the only publisher
    ```
+   `/krazy8/window` is made by our `window_relay` from the body `Ventana1` of `/poses`; the launch of step 5 starts it. To
+   check the window before launching, run it alone in a spare terminal (opened as in step 1), then Ctrl-C it:
+   ```bash
+   ros2 run krazy8_bringup window_relay --ros-args --params-file src/krazy8/krazy8_bringup/config/common.yaml
+   ```
+   Its warnings: `the window body 'Ventana1' is not in /poses; bodies seen: [...]` = the mocap runs but has no body
+   with that name (fix `window_body`, or ask the lab); `no message on /poses` = no mocap stream here (domain, profile
+   file). **In your own `config/lab/common.yaml`, delete the line `window_topic: ...` that points at the other group's
+   topic** (or set it to `/krazy8/window`): we do not use another group's node.
 4. **Record** (its own terminal, opened as in step 1; start it before the launch, Ctrl-C it after `DONE`). `<date>-<try>`
    names each attempt, for example `2026-12-15-try1`:
    ```bash
-   ros2 bag record -o ~/Documents/robotica_avanzada/lab-logs/<date>-<try>-bag -e "/rosout|/poses|/vrpn_mocap/.*|/goal/pose|/krazy8/.*|/cf[0-9]+/cmd_full_state"
+   ros2 bag record -o ~/Documents/robotica_avanzada/lab-logs/<date>-<try>-bag -e "/rosout|/poses|/goal/pose|/krazy8/.*|/cf[0-9]+/cmd_full_state"
    ```
    The bag keeps `/rosout` (every node's log, ours and the lab's server), the mocap, the goal, all our topics and
    what we streamed. It is outside the repo; bags never go in git.

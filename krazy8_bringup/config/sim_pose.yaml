@@ -2,4 +2,5 @@ sim_pose_node:
   ros__parameters:
     world_frame: world
     poses_frame: mocap   # the frame_id of the lab's /poses
+    sim_window_topic: /krazy8/sim_window   # the scenario's window (sim.launch.py sets the scenario to publish here); it goes into /poses as window_body
     pose_rate: 50.0   # Hz (the lab's mocap gives about 120 Hz)

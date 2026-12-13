@@ -3,7 +3,8 @@
 /**:
   ros__parameters:
     drone_names: [cf1, cf2, cf3]
-    window_topic: /vrpn_mocap/ventana1/pose   # the lab's mocap body of the window (PoseStamped, 120 Hz); the sim scenario publishes it here too
+    window_topic: /krazy8/window   # our own topic (PoseStamped, best effort): window_relay makes it from the body window_body of poses_topic (the lab has no window topic since 7 Dec)
+    window_body: Ventana1   # the window's body in poses_topic (the sim's sim_pose_node adds it too)
     goal_topic: /goal/pose
     poses_topic: /poses   # the lab's mocap (NamedPoseArray, best effort, ~120 Hz): a body per drone, named like it; the sim publishes it too
     # A drone's origin: its own pose on the floor before its first takeoff (the lab has no origin topic)

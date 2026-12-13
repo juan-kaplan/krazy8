@@ -79,7 +79,7 @@ def test_no_pose_yet_is_not_retried_while_waiting_for_a_click(make):
     node.tick()
     next_level(node)
     node.tick()
-    answer(node, False, ["no pose yet on /vrpn_mocap/ventana1/pose"])
+    answer(node, False, ["no pose yet on /krazy8/window"])
     assert node.state == "WAIT_GOAL"
 
 

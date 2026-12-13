@@ -25,5 +25,6 @@ setup(
     description='Launch files and configs of the Crazyflie swarm mission.',
     license='Apache-2.0',
     entry_points={'console_scripts': ['goal_node = krazy8_bringup.goal_node:main',
-                                    'goal_click_node = krazy8_bringup.goal_click_node:main']},
+                                    'goal_click_node = krazy8_bringup.goal_click_node:main',
+                                    'window_relay = krazy8_bringup.window_relay:main']},
 )

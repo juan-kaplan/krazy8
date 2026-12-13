@@ -23,6 +23,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+SIM_WINDOW = "/krazy8/sim_window"  # the scenario's window; sim_pose_node puts it in /poses as Ventana1
 SIM_TIME = {"use_sim_time": True}  # the sim steps free of wall time and publishes /clock
 
 
@@ -64,7 +65,8 @@ def nodes(context):
         Node(package="crazyflie_sim", executable="crazyflie_server", name="crazyflie_server", output="screen",
              emulate_tty=True, parameters=server),
         Node(package="krazy8_sim", executable="scenario_node", remappings=scenario_goal_off,
-             parameters=[str(config / "common.yaml"), str(scenario), SIM_TIME]),
+             parameters=[str(config / "common.yaml"), str(scenario), SIM_TIME,
+                         {"window_topic": SIM_WINDOW}]),  # the window goes through /poses and window_relay, as in the lab
         Node(package="krazy8_sim", executable="sim_pose_node",
              parameters=[str(config / "common.yaml"), str(config / "sim_pose.yaml"), SIM_TIME]),
         IncludeLaunchDescription(
