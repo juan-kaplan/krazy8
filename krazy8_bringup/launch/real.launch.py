@@ -72,7 +72,9 @@ def nodes(context):
     return actions + [
         Node(package="krazy8_control", executable="planner_node", output="screen", parameters=node_params("planner.yaml")),
         Node(package="krazy8_control", executable="follower_node", output="screen", parameters=node_params("follower.yaml")),
-        Node(package="krazy8_control", executable="commander_node", output="screen",
+        Node(package="krazy8_control", executable="commander_node", output="screen", name="commander_node", namespace="/",
+             # a full name makes launch_ros write the dict values under commander_node, not /**: so they beat
+             # commander.yaml's own section (a /** value never does), and arm:= overrides the config
              parameters=node_params("commander.yaml", {"takeoff_height": planner["takeoff_height"]}, arm)),
         Node(package="krazy8_control", executable="mission_node", output="screen",
              parameters=node_params("mission.yaml", {"levels": levels, "wait_for_goal": click})),

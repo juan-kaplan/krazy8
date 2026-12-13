@@ -24,6 +24,7 @@ class FakeNode(Action):
     def __init__(self, *, package, executable, parameters=(), **kwargs):
         super().__init__()
         self.package, self.executable, self.parameters = package, executable, list(parameters)
+        self.kwargs = kwargs
 
 
 
@@ -150,5 +151,9 @@ def test_arm_from_the_config_or_the_argument(launch):
     assert launch("real.launch.py", lab=lab, arm="false", **base)["commander_node"]["arm"] is False
     assert launch("real.launch.py", lab="none", arm="true", **base)["commander_node"]["arm"] is True
     assert launch("sim.launch.py", levels="1", scenario="cross", rviz="false")["commander_node"]["arm"] is False
+    # launch_ros writes the dict values under /** unless the node's name and namespace are both given, and a /** value
+    # loses to commander.yaml's own commander_node section: arm:= would do nothing (seen in the sim, B14)
+    (commander,) = [n for n in FakeNode.started if n.executable == "commander_node"]
+    assert commander.kwargs["name"] == "commander_node" and commander.kwargs["namespace"] == "/"
     with pytest.raises(RuntimeError, match="arm:=true|false"):
         launch("real.launch.py", lab="none", arm="yes", **base)
