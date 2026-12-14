@@ -4,6 +4,7 @@ follower_node:
     frame_id: world          # frame of the streamed setpoints
     hold_label: hold         # the plan's label for the hold at the goal
     stream_rate: 50.0        # Hz: setpoints (the lab handout says a steady 50 Hz)
+    pose_rate: 30.0          # Hz: of the mocap's 120 Hz /poses it reads; every message costs Python time that delays the stream
     status_rate: 10.0        # Hz: follower status and action feedback
     search_window: 0.5       # a drone's lag is looked for this far either side of the plan time
     lag_start: 0.15          # the clock starts slowing down at this lag ...
