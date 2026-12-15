@@ -1,8 +1,4 @@
-"""Goal (lab): publishes a fixed OBJETIVO as a PoseStamped on goal_topic, as the sim's scenario does (reliable, transient
-local, world frame, orientation identity). The lab has no goal topic (B7), so real.launch.py starts this when a goal is
-given; if course staff name a topic, remap goal_topic instead and do not start it.
-Parameters: goal_topic, goal (x, y, z in m), frame_id, publish_rate (Hz: the planner keeps the latest one; the latch
-alone would do, the repeats also reach a late volatile subscriber)."""
+"""Goal (lab): publishes a fixed OBJETIVO as a PoseStamped (docs/nodes.md)."""
 
 import time
 import rclpy
@@ -24,8 +20,13 @@ class GoalNode(Node):
         if len(self.goal) != 3:
             raise ValueError(f"goal needs x, y, z, got {self.goal}")
         topic = self.get_parameter("goal_topic").value
-        self.pub = self.create_publisher(PoseStamped, topic, QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        self.pub = self.create_publisher(
+            PoseStamped,
+            topic,
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
         self.create_timer(1.0 / self.get_parameter("publish_rate").value, self.publish)
         self.get_logger().info(f"publishing the goal {self.goal} on {topic}")
         self.publish()

@@ -1,5 +1,4 @@
-"""The follower's maths, with no ROS: where the plan's segments are, how far behind the plan a drone is, how the
-shared clock slows down for it, and what to stream when the clock is not at its nominal rate."""
+"""The follower's maths, with no ROS (docs/nodes.md)."""
 
 import numpy as np
 
@@ -26,7 +25,7 @@ def lag(path, dt, tau, measured, window):
     every sample is equally near: the one closest to tau wins, so a drone at rest is not behind."""
     lo = max(0, int((tau - window) / dt))
     hi = min(len(path) - 1, int(np.ceil((tau + window) / dt)))
-    distance = np.linalg.norm(path[lo:hi + 1] - measured, axis=1)
+    distance = np.linalg.norm(path[lo : hi + 1] - measured, axis=1)
     nearest = lo + np.flatnonzero(distance == distance.min())
     return tau - dt * nearest[np.argmin(np.abs(nearest * dt - tau))]
 
@@ -44,4 +43,4 @@ def slew(rate, target, max_step):
 def scale(velocity, acceleration, rate, rate_dot):
     """Velocity and acceleration to stream when the plan time runs at `rate` (d tau / dt) and the rate changes at
     `rate_dot`: p(tau(t)) gives v * s and a * s^2 + v * s'."""
-    return velocity * rate, acceleration * rate ** 2 + velocity * rate_dot
+    return velocity * rate, acceleration * rate**2 + velocity * rate_dot

@@ -1,5 +1,4 @@
-"""GoalClickNode in-process: a click sets the goal (z = goal_height) and calls /krazy8/next_level only while the mission
-waits for a goal (WAIT_GOAL, BETWEEN); at any other time it is ignored. Needs the sourced ROS environment."""
+"""GoalClickNode in-process (docs/tests.md)."""
 
 import pytest
 
@@ -39,8 +38,10 @@ def test_a_click_while_waiting_sets_the_goal_and_starts_the_level(node, state):
     assert goal.header.frame_id == "world" and len(node.calls) == 1
 
 
-@pytest.mark.parametrize("state", ["IDLE", "PLANNING", "TAKEOFF", "REPLAN", "STREAM", "OUTBOUND", "HOLD", "RETURN",
-                                   "LAND", "DONE", "ABORTED"])
+@pytest.mark.parametrize(
+    "state",
+    ["IDLE", "PLANNING", "TAKEOFF", "REPLAN", "STREAM", "OUTBOUND", "HOLD", "RETURN", "LAND", "DONE", "ABORTED"],
+)
 def test_a_click_at_any_other_time_is_ignored(node, state):
     node.state = state
     node.on_click(click(1.5, 0.5))

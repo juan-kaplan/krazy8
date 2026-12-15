@@ -16,13 +16,14 @@ def test_wall_triangles_cover_the_rectangle_minus_the_circle():
 
 def test_wall_triangles_leave_the_hole_empty():
     tris = wall_triangles(-2.0, 2.0, -1.0, 1.0, 0.3, 24)
-    assert all(np.mean(t, axis=0) @ np.mean(t, axis=0) >= 0.3 ** 2 * 0.99 ** 2 for t in tris)
+    assert all(np.mean(t, axis=0) @ np.mean(t, axis=0) >= 0.3**2 * 0.99**2 for t in tris)
 
 
 def test_goal_box_leaves_room_for_the_formation():
     from types import SimpleNamespace
     from krazy8_core.formation import slots
     from krazy8_control.world_view_node import goal_box
+
     p = SimpleNamespace(formation_side=0.275, formation_yaw=0.0)
     lo, hi = goal_box([-2.0, -2.0, 0.0], [2.0, 2.0, 2.0], 0.10, slots(1, p))
     assert np.allclose(lo, [-1.9, -1.9]) and np.allclose(hi, [1.9, 1.9])  # one drone: the room minus room_margin

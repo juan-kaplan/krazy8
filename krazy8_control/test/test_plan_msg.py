@@ -5,8 +5,13 @@ from krazy8_core.plan import Plan
 
 def test_round_trip():
     rng = np.random.default_rng(0)
-    plan = Plan(np.arange(4) * 0.02, rng.normal(size=(2, 4, 3)), rng.normal(size=(2, 4, 3)),
-                rng.normal(size=(2, 4, 3)), np.array(["assemble", "formation", "formation", "hold"], dtype=object))
+    plan = Plan(
+        np.arange(4) * 0.02,
+        rng.normal(size=(2, 4, 3)),
+        rng.normal(size=(2, 4, 3)),
+        rng.normal(size=(2, 4, 3)),
+        np.array(["assemble", "formation", "formation", "hold"], dtype=object),
+    )
     msg = plan_to_msg(plan, 7, ["a", "b"])
     back = msg_to_plan(msg)
     assert msg.plan_id == 7 and list(msg.drone_names) == ["a", "b"]

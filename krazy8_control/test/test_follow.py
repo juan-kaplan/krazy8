@@ -76,7 +76,7 @@ def test_scale_is_the_derivative_of_the_slowed_reference():
     tau = lambda t: 1.0 + s0 * (t - t0) + s_dot * (t - t0) ** 2 / 2  # noqa: E731
     q = lambda t: p(tau(t))  # noqa: E731
     v_num = (q(t0 + h) - q(t0 - h)) / (2 * h)
-    a_num = (q(t0 + h) - 2 * q(t0) + q(t0 - h)) / h ** 2
+    a_num = (q(t0 + h) - 2 * q(t0) + q(t0 - h)) / h**2
     v_out, a_out = scale(v(1.0), a(1.0), s0, s_dot)
     assert np.allclose(v_out, v_num, atol=1e-6)
     assert np.allclose(a_out, a_num, atol=1e-4)

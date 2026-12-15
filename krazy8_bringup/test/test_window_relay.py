@@ -1,5 +1,4 @@
-"""WindowRelay in-process: the clock, the publisher and the logger are replaced, so each case is a list of calls.
-Needs the sourced ROS environment."""
+"""WindowRelay in-process, with the clock, publisher and logger replaced (docs/tests.md)."""
 
 import pytest
 
@@ -64,7 +63,9 @@ def test_the_window_body_is_relayed_with_the_mocap_stamp(rig):
 
 def test_a_missing_body_warns_once_with_the_names_seen(rig):
     advance(rig, 10, "cf2", "cf1")
-    assert len(rig.log.warnings) == 1 and "'Ventana1'" in rig.log.warnings[0] and "['cf1', 'cf2']" in rig.log.warnings[0]
+    assert (
+        len(rig.log.warnings) == 1 and "'Ventana1'" in rig.log.warnings[0] and "['cf1', 'cf2']" in rig.log.warnings[0]
+    )
     assert rig.sent == []
     advance(rig, 5, "cf2", "cf1", "Window")  # the names change: a second warning, then quiet
     advance(rig, 5, "cf2", "cf1", "Window")

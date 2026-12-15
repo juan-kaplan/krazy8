@@ -1,10 +1,4 @@
-"""The window and the wall it is in.
-
-The window pose (translation + quaternion x, y, z, w, world frame) gives the centre and a rotation. The wall
-normal is the column of that rotation named by `window_normal_axis`. The wall plane goes through the centre
-perpendicular to the normal; the window axis is the line through the centre along the normal. Functions take
-points of shape (..., 3).
-"""
+"""The window and the wall it is in (docs/core.md)."""
 
 from dataclasses import dataclass
 
@@ -23,9 +17,13 @@ def window_from_pose(center, quat, axis: str, min_horizontal: float) -> Window:
     if np.linalg.norm(q) == 0:
         raise ValueError("window quaternion has zero length")
     x, y, z, w = q / np.linalg.norm(q)
-    R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                  [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                  [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    R = np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ]
+    )
     normal = R[:, "xyz".index(axis)]
     if np.linalg.norm(normal[:2]) < min_horizontal:
         raise ValueError(f"window normal {normal.round(3)} is not horizontal enough for a vertical wall")

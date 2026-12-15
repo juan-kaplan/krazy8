@@ -1,8 +1,4 @@
-"""Every value of the assignment and every tuning value, in one dataclass.
-
-Lengths in metres, times in seconds, angles in radians, frame: world (Motive), z up.
-There are no defaults here: config/example.yaml is the one place the values live.
-"""
+"""Every value of the assignment and every tuning value, in one dataclass (docs/core.md)."""
 
 from dataclasses import dataclass, fields
 
@@ -11,37 +7,45 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Params:
-    room_min: np.ndarray        # x, y, z lower bounds
+    room_min: np.ndarray  # x, y, z lower bounds
     room_max: np.ndarray
-    room_margin: float          # every planned position stays at least this far inside the room box (the drones overshoot the plan)
-    min_height: float           # minimum flight height
-    takeoff_height: float       # hover height above the origin after our takeoff
-    wall_thickness: float       # dP
-    window_radius: float        # r_v
-    wall_clearance: float       # D_P, kept from the wall plane
-    window_normal_axis: str     # 'x', 'y' or 'z': column of the window rotation that is the wall normal
+    room_margin: (
+        float  # every planned position stays at least this far inside the room box (the drones overshoot the plan)
+    )
+    min_height: float  # minimum flight height
+    takeoff_height: float  # hover height above the origin after our takeoff
+    wall_thickness: float  # dP
+    window_radius: float  # r_v
+    wall_clearance: float  # D_P, kept from the wall plane
+    window_normal_axis: str  # 'x', 'y' or 'z': column of the window rotation that is the wall normal
     min_normal_horizontal: float  # a wall whose normal has a smaller horizontal part is rejected
     drone_radius: float
-    min_separation: float       # emergency distance between two drones
-    formation_side: float       # distance between neighbours in the formation
+    min_separation: float  # emergency distance between two drones
+    formation_side: float  # distance between neighbours in the formation
     formation_min: float
     formation_max: float
-    formation_yaw: float        # turns the formation about z
-    line_spacing: float         # distance between neighbours in the line through the window
-    approach_distance: float    # the group centre's distance to the wall plane when the line is formed
-    break_radius: float         # minimum length of the run along the window axis where the line forms or dissolves
-    downwash_radius: float      # horizontal distance under which one drone must not be below another
-    downwash_dz: float          # ... if it is more than this lower
-    leg_overlap: float          # the next leg starts this fraction of the shorter leg's time before the current one ends (0: stop)
-    seconds_per_metre: float    # speed limit, through leg durations
+    formation_yaw: float  # turns the formation about z
+    line_spacing: float  # distance between neighbours in the line through the window
+    approach_distance: float  # the group centre's distance to the wall plane when the line is formed
+    break_radius: float  # minimum length of the run along the window axis where the line forms or dissolves
+    downwash_radius: float  # horizontal distance under which one drone must not be below another
+    downwash_dz: float  # ... if it is more than this lower
+    leg_overlap: (
+        float  # the next leg starts this fraction of the shorter leg's time before the current one ends (0: stop)
+    )
+    seconds_per_metre: float  # speed limit, through leg durations
     max_accel: float
-    assemble_slowdown: float    # the assemble and disassemble legs take this many times longer than their duration rule (>= 1)
-    morph_slowdown: float       # the morph legs (line <-> formation) take this many times longer than their duration rule (>= 1)
-    arrival_slowdown: float     # the last leg into the goal takes this many times longer than its duration rule (>= 1)
+    assemble_slowdown: (
+        float  # the assemble and disassemble legs take this many times longer than their duration rule (>= 1)
+    )
+    morph_slowdown: (
+        float  # the morph legs (line <-> formation) take this many times longer than their duration rule (>= 1)
+    )
+    arrival_slowdown: float  # the last leg into the goal takes this many times longer than its duration rule (>= 1)
     max_speed: float
     hold_time: float
-    plan_dt: float              # sample period of the plan
-    tol: float                  # slack for float noise in the checks
+    plan_dt: float  # sample period of the plan
+    tol: float  # slack for float noise in the checks
 
     @classmethod
     def from_dict(cls, d: dict) -> "Params":

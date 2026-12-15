@@ -1,5 +1,4 @@
-"""The drones' poses as the lab's mocap gives them: one NamedPoseArray topic (`/poses`, best effort) with a body per
-drone, named like the drone. Every wanted body becomes a PoseStamped for `callback(name, msg)`."""
+"""The drones' poses from the lab's mocap NamedPoseArray (docs/nodes.md)."""
 
 from geometry_msgs.msg import PoseStamped
 from motion_capture_tracking_interfaces.msg import NamedPoseArray
@@ -12,8 +11,9 @@ class PoseInput:
         pose saves the Python cost of every message of the 120 Hz stream."""
         self.names, self.callback, self.clock = set(names), callback, node.get_clock()
         self.period, self.last = (0.0 if not max_rate else 1.0 / max_rate), None
-        node.create_subscription(NamedPoseArray, topic, self.on_poses,
-                                 QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT))
+        node.create_subscription(
+            NamedPoseArray, topic, self.on_poses, QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
+        )
 
     def on_poses(self, msg):
         now = self.clock.now().nanoseconds / 1e9

@@ -1,12 +1,10 @@
-"""Animate the example plan as a GIF: top view (wall, window, drones, trails) and a side view (x-z).
-
-    python3 tools/animate_plan.py OUT.gif [N] [params.yaml] [mission.yaml]
-"""
+"""Animate the example plan as a GIF (usage in docs/core.md)."""
 
 import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -27,7 +25,9 @@ def main():
         sys.exit(__doc__)
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 3
     config = Path(__file__).resolve().parent.parent / "config"
-    p = Params.from_dict(yaml.safe_load(Path(sys.argv[3] if len(sys.argv) > 3 else config / "example.yaml").read_text()))
+    p = Params.from_dict(
+        yaml.safe_load(Path(sys.argv[3] if len(sys.argv) > 3 else config / "example.yaml").read_text())
+    )
     m = yaml.safe_load(Path(sys.argv[4] if len(sys.argv) > 4 else config / "example_mission.yaml").read_text())
     window = window_from_pose(m["window_center"], m["window_quat"], p.window_normal_axis, p.min_normal_horizontal)
     origins = np.array(m["origins"], float)[:n]
@@ -41,8 +41,22 @@ def main():
         ax.set_aspect("equal")
     top.axvspan(c[0] - half, c[0] + half, color="tab:brown", alpha=0.5)  # wall slab, wall normal along x
     top.axvspan(c[0] - half - p.wall_clearance, c[0] + half + p.wall_clearance, color="tab:brown", alpha=0.12)
-    side.axvspan(c[0] - half, c[0] + half, ymin=0, ymax=(c[2] - p.window_radius - lo[2]) / (hi[2] - lo[2]), color="tab:brown", alpha=0.5)
-    side.axvspan(c[0] - half, c[0] + half, ymin=(c[2] + p.window_radius - lo[2]) / (hi[2] - lo[2]), ymax=1, color="tab:brown", alpha=0.5)
+    side.axvspan(
+        c[0] - half,
+        c[0] + half,
+        ymin=0,
+        ymax=(c[2] - p.window_radius - lo[2]) / (hi[2] - lo[2]),
+        color="tab:brown",
+        alpha=0.5,
+    )
+    side.axvspan(
+        c[0] - half,
+        c[0] + half,
+        ymin=(c[2] + p.window_radius - lo[2]) / (hi[2] - lo[2]),
+        ymax=1,
+        color="tab:brown",
+        alpha=0.5,
+    )
     dots = [ax.plot([], [], "o", ms=14)[0] for ax in (top, side) for _ in range(n)]
     trails = [ax.plot([], [], "-", lw=1, alpha=0.5)[0] for ax in (top, side) for _ in range(n)]
     title = fig.suptitle("")
@@ -54,7 +68,7 @@ def main():
                 x = plan.pos[d]
                 dots[a * n + d].set_data([x[k, ax_idx[0]]], [x[k, ax_idx[1]]])
                 dots[a * n + d].set_color(COLOURS[plan.label[k]])
-                trails[a * n + d].set_data(x[:k + 1, ax_idx[0]], x[:k + 1, ax_idx[1]])
+                trails[a * n + d].set_data(x[: k + 1, ax_idx[0]], x[: k + 1, ax_idx[1]])
                 trails[a * n + d].set_color("gray")
         title.set_text(f"t = {plan.t[k]:5.1f} s   {plan.label[k]}")
         return dots + trails

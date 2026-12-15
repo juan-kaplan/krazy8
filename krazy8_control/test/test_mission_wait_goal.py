@@ -1,7 +1,4 @@
-"""MissionNode in-process with wait_for_goal (goal:=rviz), driven by hand (no planner, commander or follower): it waits in
-WAIT_GOAL, /krazy8/next_level starts the level there, a refused plan goes back to WAIT_GOAL (and stays ABORTED without
-wait_for_goal), BETWEEN does not start the next level by itself. Also: ABORTED is final, the late answer of a request
-that an emergency cut short changes nothing. Needs the sourced ROS environment."""
+"""MissionNode with wait_for_goal, driven by hand (docs/tests.md)."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,8 +17,19 @@ REFUSED = ["room (cf1,) at t=9.00 s: -0.050"]
 
 
 def mission(wait_for_goal):
-    rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
-                     str(CONFIG / "mission.yaml"), "-p", "levels:=[1,2]", "-p", f"wait_for_goal:={str(wait_for_goal).lower()}"])
+    rclpy.init(
+        args=[
+            "--ros-args",
+            "--params-file",
+            str(CONFIG / "common.yaml"),
+            "--params-file",
+            str(CONFIG / "mission.yaml"),
+            "-p",
+            "levels:=[1,2]",
+            "-p",
+            f"wait_for_goal:={str(wait_for_goal).lower()}",
+        ]
+    )
     node = MissionNode()
     node.commander = CommanderState()  # no drone flying
     node.poses = {n: Point() for n in ("cf1", "cf2")}

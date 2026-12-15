@@ -25,6 +25,7 @@ def land_drone(node, land_client, notify_client, height, duration, remain_valid_
         if timer:
             node.destroy_timer(timer[0])
 
-    notify_client.call_async(NotifySetpointsStop.Request(remain_valid_millisecs=remain_valid_millisecs)
-                             ).add_done_callback(land)
+    notify_client.call_async(
+        NotifySetpointsStop.Request(remain_valid_millisecs=remain_valid_millisecs)
+    ).add_done_callback(land)
     timer.append(node.create_timer(notify_wait, land))

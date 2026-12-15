@@ -1,5 +1,4 @@
-"""PlannerNode in-process with a fake /poses, window and goal: the plan starts above the drone's latest still pose
-(start) and returns to its first one (home); a drone moved by hand is refused. Needs the sourced ROS environment."""
+"""PlannerNode with a fake /poses: start above the latest still pose, home the first (docs/tests.md)."""
 
 import threading
 import time
@@ -27,8 +26,17 @@ BEST_EFFORT = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
 
 class Rig:
     def __init__(self):
-        rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
-                         str(CONFIG / "planner.yaml"), "-p", "origin_window:=0.3"])
+        rclpy.init(
+            args=[
+                "--ros-args",
+                "--params-file",
+                str(CONFIG / "common.yaml"),
+                "--params-file",
+                str(CONFIG / "planner.yaml"),
+                "-p",
+                "origin_window:=0.3",
+            ]
+        )
         self.planner = PlannerNode()
         self.fake = rclpy.create_node("fake_inputs")
         self.pose_pub = self.fake.create_publisher(NamedPoseArray, "/poses", BEST_EFFORT)
@@ -69,6 +77,7 @@ class Rig:
                 return f.start is not None and np.allclose(f.start, self.position, atol=1e-6)
             samples = list(f.samples)
             return samples[-1][0] - samples[0][0] >= f.window and all(np.allclose(p, self.position) for _, p in samples)
+
         deadline = time.time() + 10
         while not settled() and time.time() < deadline:
             time.sleep(0.02)

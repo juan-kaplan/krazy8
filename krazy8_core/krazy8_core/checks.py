@@ -1,8 +1,4 @@
-"""Every rule of the assignment, checked on every sample of a plan.
-
-check_plan never raises and never repairs: it returns the violations and the caller rejects the plan.
-A rule that fails on several samples gives one violation: the worst sample.
-"""
+"""Every rule of the assignment, checked on every sample of a plan (docs/core.md)."""
 
 from dataclasses import dataclass
 from itertools import combinations
@@ -14,10 +10,10 @@ from .geometry import radial_distance, signed_distance
 
 @dataclass
 class Violation:
-    rule: str      # room, min_height, wall, speed, accel, separation, formation_band, downwash
-    who: tuple     # (drone,) or (drone, drone)
-    t: float       # time of the worst sample
-    value: float   # what was measured there (room: m inside the room shrunk by room_margin, negative: outside it; wall: distance to the window axis)
+    rule: str  # room, min_height, wall, speed, accel, separation, formation_band, downwash
+    who: tuple  # (drone,) or (drone, drone)
+    t: float  # time of the worst sample
+    value: float  # what was measured there (room: m inside the room shrunk by room_margin, negative: outside it; wall: distance to the window axis)
 
 
 def check_plan(plan, window, p) -> list:
@@ -50,6 +46,10 @@ def check_plan(plan, window, p) -> list:
         band = np.minimum(d - p.formation_min, p.formation_max - d)
         report("formation_band", (i, j), np.where(in_formation, band, np.inf), d)
         horizontal = np.linalg.norm(diff[:, :2], axis=1)
-        report("downwash", (i, j), np.where(np.abs(diff[:, 2]) > p.downwash_dz, horizontal - p.downwash_radius, np.inf),
-               horizontal)
+        report(
+            "downwash",
+            (i, j),
+            np.where(np.abs(diff[:, 2]) > p.downwash_dz, horizontal - p.downwash_radius, np.inf),
+            horizontal,
+        )
     return out

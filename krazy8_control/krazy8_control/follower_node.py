@@ -1,25 +1,4 @@
-"""Follower: streams the plan to the commander as full-state setpoints and flies it one segment at a time.
-
-Topic /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local) in: the plan to fly. It is accepted when its
-drone_names are some of ours and its labels hold one run of hold_label; the plan then rests at its first sample and
-the drones of the plan are the ones followed and streamed (the others are ignored).
-Topics in: poses_topic (motion_capture_tracking_interfaces/NamedPoseArray, best effort), a body per drone named like it.
-Topic /krazy8/setpoints (krazy8_msgs/Setpoints): every 1 / stream_rate s the whole time it has a plan: the reference
-at plan time tau. Between Follow goals tau does not move and the velocity and acceleration are zero, so the drones
-are held at rest at the end of the last segment (the plan is at rest there).
-Topic /krazy8/follower_status (krazy8_msgs/FollowerStatus, reliable, transient local): on a new plan and every
-1 / status_rate s.
-Action /krazy8/follow (krazy8_msgs/Follow, feedback every 1 / status_rate s): OUTBOUND (up to the first hold sample),
-HOLD (the hold samples) and RETURN (the rest), asked in that order for the plan it holds. A goal moves tau from the
-segment's first sample to its last at the clock rate s, and succeeds when every drone has been within
-arrive_tolerance of the last sample for arrive_time. It fails after the segment's nominal duration + arrive_timeout, or if the plan changes.
-Clock: one tau for all drones. A drone's lag is tau minus the plan time of the sample nearest to its measured
-position, searched search_window s around tau. s falls from 1 at lag_start to min_rate at lag_full (the largest lag),
-changes by at most rate_slew per second, and the streamed velocity and acceleration are scaled to match (follow.py).
-Parameters: drone_names, poses_topic, frame_id (of the setpoints), hold_label, stream_rate, status_rate (Hz),
-search_window, lag_start, lag_full, arrive_time, arrive_timeout (s), min_rate, rate_slew (1/s), arrive_tolerance (m).
-All times are in node (sim) time. The action runs in its own thread; the stream timer moves the goal on.
-"""
+"""Follower: streams the plan as full-state setpoints, one segment at a time (docs/nodes.md)."""
 
 import gc
 import threading
@@ -50,13 +29,28 @@ D, S, SA = Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.STRING_A
 class FollowerNode(Node):
     def __init__(self):
         super().__init__("follower_node")
-        params = [("drone_names", SA), ("poses_topic", S), ("frame_id", S), ("hold_label", S), ("stream_rate", D),
-                  ("status_rate", D), ("search_window", D), ("lag_start", D), ("lag_full", D), ("min_rate", D),
-                  ("rate_slew", D), ("arrive_tolerance", D), ("arrive_time", D), ("arrive_timeout", D)]
+        params = [
+            ("drone_names", SA),
+            ("poses_topic", S),
+            ("frame_id", S),
+            ("hold_label", S),
+            ("stream_rate", D),
+            ("status_rate", D),
+            ("search_window", D),
+            ("lag_start", D),
+            ("lag_full", D),
+            ("min_rate", D),
+            ("rate_slew", D),
+            ("arrive_tolerance", D),
+            ("arrive_time", D),
+            ("arrive_timeout", D),
+        ]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
-        self.p["pose_rate"] = self.declare_parameter("pose_rate", 30.0).value  # Hz of /poses it reads (the stream is 120)
+        self.p["pose_rate"] = self.declare_parameter(
+            "pose_rate", 30.0
+        ).value  # Hz of /poses it reads (the stream is 120)
         self.names = list(self.p["drone_names"])
         self.drones = []  # the drones of the plan it holds
         self.plan = None  # the plan it holds (krazy8_core Plan), its id, sample period and segment bounds
@@ -67,17 +61,30 @@ class FollowerNode(Node):
         self.job, self.job_end = None, Future()
         self.last = None  # node time of the previous tick
         self.poses = {}  # drone name -> latest measured position
-        PoseInput(self, self.p["poses_topic"], self.names, lambda name, msg: self.poses.update(
-            {name: np.array([msg.pose.position.x, msg.pose.position.y, msg.pose.position.z])}),
-            self.p["pose_rate"])
-        latched = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
-                             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
+        PoseInput(
+            self,
+            self.p["poses_topic"],
+            self.names,
+            lambda name, msg: self.poses.update(
+                {name: np.array([msg.pose.position.x, msg.pose.position.y, msg.pose.position.z])}
+            ),
+            self.p["pose_rate"],
+        )
+        latched = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+        )
         self.create_subscription(Trajectory, "/krazy8/plan", self.on_plan, latched)
         self.setpoints = self.create_publisher(Setpoints, "/krazy8/setpoints", 10)
         self.status_pub = self.create_publisher(FollowerStatus, "/krazy8/follower_status", latched)
-        self.action = ActionServer(self, Follow, "/krazy8/follow", self.execute, goal_callback=self.on_goal,
-                                   cancel_callback=lambda _: CancelResponse.REJECT,
-                                   callback_group=ReentrantCallbackGroup())  # execute blocks; the timer must run
+        self.action = ActionServer(
+            self,
+            Follow,
+            "/krazy8/follow",
+            self.execute,
+            goal_callback=self.on_goal,
+            cancel_callback=lambda _: CancelResponse.REJECT,
+            callback_group=ReentrantCallbackGroup(),
+        )  # execute awaits, so the timer keeps running
         self.tick_at, self.tick_took, self.gc_at, self.gc_took = None, 0.0, 0.0, 0.0  # tick timing (lab try 9)
         gc.callbacks.append(self.on_gc)
         self.create_timer(1.0 / self.p["stream_rate"], self.on_tick)
@@ -156,8 +163,10 @@ class FollowerNode(Node):
         """Time the tick, then do it."""
         start = time.monotonic()
         if self.tick_at is not None and start - self.tick_at > 0.1:  # find what stalls the 50 Hz stream
-            self.get_logger().warn(f"tick gap {start - self.tick_at:.3f} s (last tick took {self.tick_took * 1e3:.1f} ms, "
-                                   f"gc since then {self.gc_took * 1e3:.1f} ms, threads {threading.active_count()})")
+            self.get_logger().warn(
+                f"tick gap {start - self.tick_at:.3f} s (last tick took {self.tick_took * 1e3:.1f} ms, "
+                f"gc since then {self.gc_took * 1e3:.1f} ms, threads {threading.active_count()})"
+            )
         self.tick_at, self.gc_took = start, 0.0
         self.tick(start)
         if self.job is not None and self.job.done.is_set() and not self.job_end.done():
@@ -173,16 +182,22 @@ class FollowerNode(Node):
         moving, rate_dot = self.following(), 0.0
         if moving:
             first, last = self.bounds[self.job.mode - 1]
-            lags = [lag(self.plan.pos[i], self.dt, self.tau, self.poses[n], self.p["search_window"])
-                    for i, n in enumerate(self.drones)]
+            lags = [
+                lag(self.plan.pos[i], self.dt, self.tau, self.poses[n], self.p["search_window"])
+                for i, n in enumerate(self.drones)
+            ]
             self.max_lag = max(lags)
             target = rate_from_lag(self.max_lag, self.p["lag_start"], self.p["lag_full"], self.p["min_rate"])
             rate = slew(self.rate, target, self.p["rate_slew"] * dt)
             rate_dot, self.rate = (rate - self.rate) / dt, rate
             self.tau = min(self.tau + self.rate * dt, float(self.plan.t[last]))
             self.check_arrival(self.job, first, last, now)
-        vel, acc = scale(sample(self.plan.vel, self.tau, self.dt), sample(self.plan.acc, self.tau, self.dt),
-                         self.rate if moving else 0.0, rate_dot)  # at rest between goals
+        vel, acc = scale(
+            sample(self.plan.vel, self.tau, self.dt),
+            sample(self.plan.acc, self.tau, self.dt),
+            self.rate if moving else 0.0,
+            rate_dot,
+        )  # at rest between goals
         pos = sample(self.plan.pos, self.tau, self.dt)
         msg = Setpoints(plan_id=self.plan_id, drone_names=self.drones)
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -196,7 +211,8 @@ class FollowerNode(Node):
         """Finish the goal when every drone has settled at the segment's last sample, or on timeout."""
         end = self.plan.pos[:, last]
         ok = self.tau >= self.plan.t[last] and all(
-            np.linalg.norm(self.poses[n] - end[i]) <= self.p["arrive_tolerance"] for i, n in enumerate(self.drones))
+            np.linalg.norm(self.poses[n] - end[i]) <= self.p["arrive_tolerance"] for i, n in enumerate(self.drones)
+        )
         job.since = held_since(job.since, ok, now)
         if held(job.since, now, self.p["arrive_time"]):
             self.at, self.tau = last, float(self.plan.t[last])
@@ -209,15 +225,30 @@ class FollowerNode(Node):
         moving = self.following()
         if moving and self.job.handle is not None:
             self.job.handle.publish_feedback(Follow.Feedback(progress=self.progress()))
-        state = FollowerStatus.WAITING if self.plan is None else FollowerStatus.FOLLOWING if moving else FollowerStatus.READY
-        self.status_pub.publish(FollowerStatus(
-            plan_id=self.plan_id, state=state, segment=self.job.mode if moving else 0, progress=self.progress(),
-            rate=self.rate, max_lag=self.max_lag if moving else 0.0))
+        state = (
+            FollowerStatus.WAITING
+            if self.plan is None
+            else FollowerStatus.FOLLOWING
+            if moving
+            else FollowerStatus.READY
+        )
+        self.status_pub.publish(
+            FollowerStatus(
+                plan_id=self.plan_id,
+                state=state,
+                segment=self.job.mode if moving else 0,
+                progress=self.progress(),
+                rate=self.rate,
+                max_lag=self.max_lag if moving else 0.0,
+            )
+        )
 
 
 def main():
     rclpy.init()
-    executor = SingleThreadedExecutor()  # the multi-threaded one made the 50 Hz timer late (lab try 9: stalls up to 0.56 s)
+    executor = (
+        SingleThreadedExecutor()
+    )  # the multi-threaded one made the 50 Hz timer late (lab try 9: stalls up to 0.56 s)
     try:
         executor.add_node(FollowerNode())
         executor.spin()
