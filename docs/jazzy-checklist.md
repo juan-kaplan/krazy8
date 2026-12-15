@@ -8,16 +8,16 @@ Anything that fails is a finding: note the command and the output. The numbers i
    mkdir -p ~/krazy8_ws/src/deps && cd ~/krazy8_ws/src
    git clone https://github.com/juan-kaplan/krazy8.git
    cd ~/krazy8_ws
-   vcs import --recursive src/deps < src/krazy8/deps.repos   # about 35 minutes
+   vcs import --recursive src/deps < src/krazy8/deps.repos   # a few minutes
    ```
    Works: `src/deps` holds `crazyswarm2`, `motion_capture_tracking` and `crazyflie-firmware` at the pinned commits.
 2. **Python environment and sim patch** (as in the README's Quick start):
    ```bash
    uv venv --python /usr/bin/python3 --system-site-packages .venv
-   uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
+   uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig "setuptools>=64" "transforms3d>=0.4.2"
    src/krazy8/scripts/apply_sim_patch.sh
    touch src/deps/crazyflie-firmware/COLCON_IGNORE
-   (source .venv/bin/activate && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
+   (source .venv/bin/activate && export PYTHONNOUSERSITE=1 && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
    ```
    Works: the patch applies without rejects (if the pinned Crazyswarm2 does not build on Jazzy, that is the first
    thing to report) and `make bindings_python` ends without an error. Not checked on Jazzy: the Python version of

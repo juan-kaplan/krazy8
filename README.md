@@ -83,7 +83,7 @@ Ubuntu 22.04 with ROS 2 Humble (`ros-humble-desktop`), or Ubuntu 24.04 with Jazz
 as the workspace; any folder works. Every command is run from the workspace root unless it says otherwise.
 
 **1. Clone and get the dependencies** (Crazyswarm2, motion capture tracking and the Crazyflie firmware, pinned in
-`deps.repos`). This takes about 35 minutes, mostly cloning the firmware's submodules:
+`deps.repos`). The import clones the firmware's submodules; it took 2 minutes on a fast connection:
 
 ```bash
 mkdir -p ~/krazy8_ws/src/deps && cd ~/krazy8_ws/src
@@ -98,15 +98,16 @@ If the firmware's CMSIS submodule fails to clone (`curl 56`), retry inside `src/
 git -c http.version=HTTP/1.1 submodule update --init --depth 1 vendor/CMSIS
 ```
 
-**2. Python environment, simulator patch and firmware bindings.** The simulator needs `rowan` and the firmware's Python
-bindings. The venv has system site packages so that it sees ROS:
+**2. Python environment, simulator patch and firmware bindings.** The simulator needs `rowan`, a recent `setuptools` and
+`transforms3d` (the system's copies are too old for numpy 1.26) and the firmware's Python bindings. The venv has system
+site packages so that it sees ROS:
 
 ```bash
 uv venv --python /usr/bin/python3 --system-site-packages .venv
-uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
+uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig "setuptools>=64" "transforms3d>=0.4.2"
 src/krazy8/scripts/apply_sim_patch.sh
 touch src/deps/crazyflie-firmware/COLCON_IGNORE
-(source .venv/bin/activate && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
+(source .venv/bin/activate && export PYTHONNOUSERSITE=1 && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
 ```
 
 The patch fixes the simulator's hover offset, makes its mode switching and landing like the real firmware's, and stops a
