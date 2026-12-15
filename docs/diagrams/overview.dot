@@ -1,0 +1,56 @@
+// Overview: the controller on the left (nodes in boxes, the topics between them in ovals), the two environments it can
+// run against on the right. Hand-placed (render with neato -n); positions are in points.
+digraph overview {
+  graph [splines=line, bgcolor="white", pad=0.2, fontname="Helvetica"];
+  node  [shape=box, style="rounded,filled", fillcolor="white", color="#334155", fontname="Helvetica", fontsize=17, penwidth=1.4, fixedsize=true, height=0.66, width=1.5];
+  edge  [fontname="Helvetica", fontsize=14, color="#475569", arrowsize=0.8, penwidth=1.5];
+
+  p_ctl [label=<<b>Krazy-8</b>  (the controller)>, pos="335,330", width=9.0, height=8.9, fillcolor="#eef2ff", color="#6366f1", penwidth=2, labelloc=t, fontsize=21];
+  p_lab [label=<<b>A. The lab</b>  (real flights)>, pos="1010,500", width=3.9, height=4.1, fillcolor="#ecfdf5", color="#10b981", penwidth=2, labelloc=t, fontsize=21];
+  p_sim [label=<<b>B. The simulator</b>>, pos="1010,168", width=3.9, height=4.5, fillcolor="#fff7ed", color="#f97316", penwidth=2, labelloc=t, fontsize=21];
+
+  mission   [label=<<b>mission</b>>, pos="360,325", width=1.3];
+  planner   [label=<<b>planner</b>>, pos="150,240", width=1.3];
+  follower  [label=<<b>follower</b>>, pos="150,410", width=1.3];
+  commander [label=<<b>commander</b><br/><font point-size="13">the only node that<br/>talks to the drones</font>>, pos="570,410", width=2.0, height=0.9, fillcolor="#fef9c3"];
+  inputs    [label=<<b>inputs</b><br/><font point-size="13">window relay, goal</font>>, pos="570,240", width=2.0];
+  safety    [label=<<b>safety</b>>, pos="570,565", width=1.3, fillcolor="#fee2e2", color="#dc2626"];
+  view      [label=<<b>world view</b>>, pos="130,100", width=1.7];
+  rviz      [label=<<b>rviz2</b>>, pos="520,100", width=1.2];
+
+  node [shape=ellipse, style=filled, fillcolor="#f1f5f9", color="#94a3b8", fontname="Courier", fontsize=14, width=1.0, height=0.5, penwidth=1.2];
+  wg      [label="/krazy8/window\n/goal/pose", pos="360,240", width=2.3, height=0.75];
+  plan    [label="/krazy8/plan", pos="150,325", width=1.9];
+  sp      [label="/krazy8/setpoints", pos="360,410", width=2.2];
+  ev      [label="/krazy8/safety_event", pos="570,487", width=2.5];
+  mk      [label="/krazy8/world_markers", pos="320,100", width=2.7];
+  t_cmd   [label="/cfN/cmd_full_state\n/cfN/takeoff, land ...", pos="790,410", width=2.7, height=0.75];
+  t_poses [label="/poses\n(read by every node)", pos="790,240", width=2.4, height=0.75];
+  t_goal  [label="/goal/pose", pos="790,160", width=1.7];
+
+  node [shape=box, style="rounded,filled", fillcolor="white", color="#334155", fontname="Helvetica", fontsize=17, penwidth=1.4, width=1.5, height=0.66];
+  cs      [label=<<b>Crazyswarm2</b><br/><font point-size="13">server</font>>, pos="1010,570", width=2.0];
+  cfs     [label=<<b>Crazyflies</b>>, pos="1010,500", shape=box3d, width=1.5];
+  mocap   [label=<<b>OptiTrack</b><br/><font point-size="13">drones + Ventana1</font>>, pos="1010,405", width=2.0];
+  srv     [label=<<b>crazyflie_server</b><br/><font point-size="13">simulated drones</font>>, pos="1010,270", width=2.2];
+  simp    [label=<<b>sim_pose</b>>, pos="1010,200", width=1.5];
+  scn     [label=<<b>scenario</b><br/><font point-size="13">window, goal</font>>, pos="1010,135", width=1.7];
+  chk     [label=<<b>requirements_checker</b>>, pos="1010,60", width=3.0];
+
+  mission -> planner [style=dashed, label="make_plan   "]; mission -> follower [style=dashed, label="follow   "]; mission -> commander [style=dashed, label="  set_mode"];
+  inputs -> wg -> planner; planner -> plan -> follower; follower -> sp -> commander;
+  safety -> ev -> commander;
+  view -> mk -> rviz;
+
+  t_poses -> inputs;
+  t_goal  -> inputs;
+  commander -> t_cmd;
+
+  t_cmd -> cs   [color="#059669", penwidth=2.2];
+  cs -> cfs     [dir=both, color="#059669", penwidth=2.2];
+  mocap -> t_poses [color="#059669", penwidth=2.2];
+  t_cmd -> srv  [color="#ea580c", penwidth=2.2, style=dashed];
+  srv -> simp   [color="#ea580c", penwidth=2.2, style=dashed, label=" tf"];
+  simp -> t_poses [color="#ea580c", penwidth=2.2, style=dashed];
+  scn -> t_goal [color="#ea580c", penwidth=2.2, style=dashed];
+}

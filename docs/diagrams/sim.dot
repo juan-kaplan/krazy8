@@ -1,0 +1,18 @@
+// The simulator's own parts: what it adds around the same Krazy-8 nodes.
+digraph sim {
+  graph [rankdir=LR, bgcolor="white", pad=0.2, nodesep=0.4, ranksep=0.9, fontname="Helvetica", splines=true];
+  node  [shape=box, style="rounded,filled", fillcolor="white", color="#334155", fontname="Helvetica", fontsize=16, penwidth=1.4, margin="0.2,0.1"];
+  edge  [fontname="Helvetica", fontsize=13, color="#475569", arrowsize=0.8, penwidth=1.5];
+  subgraph cluster_sim { label=<<b>Simulator only</b>>; labeljust=l; fontsize=18; style="rounded,filled"; fillcolor="#fff7ed"; color="#f97316"; penwidth=2;
+    scn  [label=<<b>scenario</b><br/><font point-size="13">window, goal, parked poses</font>>];
+    srv  [label=<<b>crazyflie_server</b><br/><font point-size="13">simulated drones</font>>];
+    simp [label=<<b>sim_pose</b>>];
+    chk  [label=<<b>requirements_checker</b><br/><font point-size="13">PASS or FAIL per level</font>>]; }
+  subgraph cluster_k8 { label=<<b>Krazy-8</b>>; labeljust=l; fontsize=18; style="rounded,filled"; fillcolor="#eef2ff"; color="#6366f1"; penwidth=2;
+    k8 [label=<<b>the controller</b><br/><font point-size="13">same nodes as in the lab</font>>, fillcolor="#f8fafc"]; }
+  node [shape=ellipse, style=filled, fillcolor="#f1f5f9", color="#94a3b8", fontname="Courier", fontsize=13, margin="0.1,0.04"];
+  tf [label="/tf"]; simwin [label="/krazy8/sim_window"]; poses [label="/poses"]; gl [label="/goal/pose"]; cmd [label="/cfN/cmd_full_state"];
+  ms [label="/krazy8/mission_status"]; obs [label="plan, follower and commander\nstatus, safety_event, window, goal"];
+  k8 -> cmd -> srv; k8 -> ms -> scn; k8 -> obs -> chk;
+  srv -> tf -> simp; scn -> simwin -> simp; simp -> poses -> k8; poses -> chk; scn -> gl -> k8; gl -> chk;
+}

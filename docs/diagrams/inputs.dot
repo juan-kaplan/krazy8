@@ -1,0 +1,29 @@
+// Inputs: where the poses, the window and the goal come from (lab and simulator).
+digraph inputs {
+  graph [rankdir=LR, bgcolor="white", pad=0.2, nodesep=0.4, ranksep=0.9, fontname="Helvetica", splines=true];
+  node  [shape=box, style="rounded,filled", fillcolor="white", color="#334155", fontname="Helvetica", fontsize=16, penwidth=1.4, margin="0.2,0.1"];
+  edge  [fontname="Helvetica", fontsize=13, color="#475569", arrowsize=0.8, penwidth=1.5];
+  subgraph cluster_lab { label=<<b>Lab</b>>; labeljust=l; fontsize=18; style="rounded,filled"; fillcolor="#ecfdf5"; color="#10b981"; penwidth=2;
+    mocap [label=<<b>OptiTrack mocap</b><br/><font point-size="13">a body per drone + Ventana1</font>>]; }
+  subgraph cluster_sim { label=<<b>Simulator</b>>; labeljust=l; fontsize=18; style="rounded,filled"; fillcolor="#fff7ed"; color="#f97316"; penwidth=2;
+    scn  [label=<<b>scenario</b><br/><font point-size="13">window, goal</font>>];
+    simp [label=<<b>sim_pose</b>>]; }
+  subgraph cluster_k8 { label=<<b>Krazy-8</b>>; labeljust=l; fontsize=18; style="rounded,filled"; fillcolor="#eef2ff"; color="#6366f1"; penwidth=2;
+    relay [label=<<b>window_relay</b>>];
+    goal  [label=<<b>goal_node</b><br/><font point-size="13">goal:=topic, the lab's goal</font>>];
+    click [label=<<b>goal_click_node</b><br/><font point-size="13">goal:=rviz</font>>];
+    users [label=<<b>the other nodes</b><br/><font point-size="13">all read /poses; planner, safety,<br/>world view and the checker also<br/>read the window and the goal</font>>, fillcolor="#f8fafc"]; }
+  node [shape=ellipse, style=filled, fillcolor="#f1f5f9", color="#94a3b8", fontname="Courier", fontsize=13, margin="0.1,0.04"];
+  poses [label="/poses\nNamedPoseArray"];
+  simwin [label="/krazy8/sim_window"];
+  win   [label="/krazy8/window"];
+  gl    [label="/goal/pose"];
+  click_t [label="/goal_pose\n(RViz 2D Goal Pose)"];
+  mocap -> poses [color="#059669", penwidth=2.2];
+  simp -> poses [color="#ea580c", penwidth=2.2, style=dashed];
+  scn -> simwin [color="#ea580c", penwidth=2.2, style=dashed]; simwin -> simp [color="#ea580c", penwidth=2.2, style=dashed];
+  scn -> gl [color="#ea580c", penwidth=2.2, style=dashed];
+  poses -> relay; relay -> win;
+  goal -> gl; click -> gl; click_t -> click;
+  win -> users; gl -> users; poses -> users;
+}

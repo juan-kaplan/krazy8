@@ -1,0 +1,18 @@
+// Safety: what the safety node watches and what it can do.
+digraph safety {
+  graph [rankdir=LR, bgcolor="white", pad=0.2, nodesep=0.4, ranksep=0.9, fontname="Helvetica", splines=true];
+  node  [shape=box, style="rounded,filled", fillcolor="white", color="#334155", fontname="Helvetica", fontsize=16, penwidth=1.4, margin="0.2,0.1"];
+  edge  [fontname="Helvetica", fontsize=13, color="#475569", arrowsize=0.8, penwidth=1.5];
+  subgraph cluster_in { label=<<b>Watches</b>>; labeljust=l; fontsize=18; style="rounded,filled"; fillcolor="#f8fafc"; color="#94a3b8"; penwidth=2;
+    node [shape=ellipse, style=filled, fillcolor="#f1f5f9", color="#94a3b8", fontname="Courier", fontsize=13, margin="0.1,0.04"];
+    poses [label="/poses"]; win [label="/krazy8/window"]; sp [label="/krazy8/setpoints"]; cs [label="/krazy8/commander_state"]; }
+  node [shape=box, style="rounded,filled", fillcolor="white", color="#334155", fontname="Helvetica", fontsize=16, penwidth=1.4, margin="0.2,0.1"];
+  safety [label=<<b>safety</b><br/><font point-size="13">wall, room, pose lost,<br/>drones too close</font>>, fillcolor="#fee2e2", color="#dc2626"];
+  commander [label=<<b>commander</b><br/><font point-size="13">lands every drone</font>>, fillcolor="#fef9c3"];
+  drones [label=<<b>drones</b><br/><font point-size="13">Crazyswarm2 / sim server</font>>, shape=box3d];
+  node [shape=ellipse, style=filled, fillcolor="#f1f5f9", color="#94a3b8", fontname="Courier", fontsize=13, margin="0.1,0.04"];
+  ev [label="/krazy8/safety_event"];
+  poses -> safety; win -> safety; sp -> safety; cs -> safety;
+  safety -> ev -> commander;
+  safety -> drones [style=dashed, color="#dc2626", label="backup: services /cfN/land,\nnotify_setpoints_stop\n(only if the commander is gone)"];
+}
