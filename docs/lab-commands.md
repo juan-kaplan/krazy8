@@ -116,6 +116,19 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    0.67 m). While our nodes run they do nothing: our 50 Hz stream cancels the land. All commands:
    [`commands.md`](commands.md).
 
+## Known failures
+
+- `takeoff failed: timeout`: look in `/rosout` for the lab server's `EBUSY ... not armed` or `arm(1) refused by the
+  firmware`. Check the drone's battery, locked and tumbled flags first (`ros2 topic echo --once --field data
+  /display/vehicle/cf1/status/can_be_armed`, also `is_locked`, `is_tumbled`, `battery`). Our commander logs `armed` even
+  when the firmware refused.
+- `setpoints_lost`: the follower's 50 Hz stream stalled (gaps up to 0.56 s, caused by its multi-threaded executor). The
+  fix (a single-threaded follower) is merged but was not tried on real drones; the lab flights set
+  `setpoint_timeout: 0.6` in `config/lab/commander.yaml` (the template does not) instead of the default 0.3, as a stopgap.
+- `refused: room` or `wall`: the goal or the window pose does not fit the room; click the goal inside the area.
+- `the window body 'Ventana1' is not in /poses`: set `window_body` in `config/lab/common.yaml`.
+- No `/poses`: a network problem (domain, profile, interface) or the lab's server is off.
+
 ## What was checked
 
 Build, tests, the sim mission and the lab launch without drones (`real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0

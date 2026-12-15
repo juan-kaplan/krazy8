@@ -197,19 +197,21 @@ cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/con
 ```
 
 **The Fast DDS profile.** The mocap is only reachable through the laptop's wired adapter, and Fast DDS also tries every
-other interface, so the profile limits DDS to the wired adapter plus loopback. Keep the file **outside the repo**: it
-holds this computer's own IP. Make it once per network lease:
+other interface, so the profile limits DDS to the wired adapter plus loopback and finds the lab's computers by unicast.
+Keep the file **outside the repo**: it holds this computer's own IP and the lab's. Make it once per network lease:
 
 1. Find the wired adapter's address with `ip -4 addr` (the adapter on the lab's cable; the `inet` address without the
-   `/prefix`). Call it `<laptop-wired-ip>`.
-2. Write the file, replacing the placeholder:
+   `/prefix`). Call it `<laptop-wired-ip>`. The lab gives you the addresses of its own computers that run the ROS 2
+   side; call them `<lab-peer-ip>`.
+2. Write the file, replacing the placeholders (one `<locator>` per lab address):
    ```xml
    <?xml version="1.0" encoding="UTF-8" ?>
-   <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+   <profiles xmlns="http://www.eprosima.com">
      <transport_descriptors>
        <transport_descriptor>
          <transport_id>udp_wired</transport_id>
          <type>UDPv4</type>
+         <maxInitialPeersRange>16</maxInitialPeersRange>
          <interfaceWhiteList>
            <address><laptop-wired-ip></address>
            <address>127.0.0.1</address>
@@ -218,10 +220,15 @@ holds this computer's own IP. Make it once per network lease:
      </transport_descriptors>
      <participant profile_name="participant_profile" is_default_profile="true">
        <rtps>
-         <useBuiltinTransports>false</useBuiltinTransports>
          <userTransports>
            <transport_id>udp_wired</transport_id>
          </userTransports>
+         <useBuiltinTransports>false</useBuiltinTransports>
+         <builtin>
+           <initialPeersList>
+             <locator><udpv4><address><lab-peer-ip></address></udpv4></locator>
+           </initialPeersList>
+         </builtin>
        </rtps>
      </participant>
    </profiles>
@@ -230,6 +237,8 @@ holds this computer's own IP. Make it once per network lease:
    `RMW_IMPLEMENTATION` unset (or the file is not read).
 4. With the lab's mocap running, `ros2 topic hz /poses` shows about 120 Hz. Nothing means the wrong address, the wrong
    domain or the lab's server is off. If the laptop gets a new address, edit the file first, then open new terminals.
+   `useBuiltinTransports` must be `false`: otherwise Fast DDS also opens its built-in transports (shared memory and UDP on
+   every interface) next to ours, and the whitelist does not hold.
 
 **At the slot, in short.** Use new terminals (never ones used for the sim) with `ROS_LOCALHOST_ONLY` and
 `ROS_AUTOMATIC_DISCOVERY_RANGE` unset, the lab's domain and the profile. Check the inputs, then launch and click the goal:
