@@ -24,8 +24,13 @@ class GoalNode(Node):
         if len(self.goal) != 3:
             raise ValueError(f"goal needs x, y, z, got {self.goal}")
         topic = self.get_parameter("goal_topic").value
-        self.pub = self.create_publisher(PoseStamped, topic, QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        self.pub = self.create_publisher(
+            PoseStamped,
+            topic,
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
         self.create_timer(1.0 / self.get_parameter("publish_rate").value, self.publish)
         self.get_logger().info(f"publishing the goal {self.goal} on {topic}")
         self.publish()

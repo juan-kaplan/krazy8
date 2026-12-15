@@ -19,6 +19,7 @@ def params():
 def mission(params):
     """Example mission: (window, origins (3, 3), goal on the other side of the wall)."""
     m = yaml.safe_load((CONFIG / "example_mission.yaml").read_text())
-    window = window_from_pose(m["window_center"], m["window_quat"], params.window_normal_axis,
-                              params.min_normal_horizontal)
+    window = window_from_pose(
+        m["window_center"], m["window_quat"], params.window_normal_axis, params.min_normal_horizontal
+    )
     return window, np.array(m["origins"]), np.array(m["goal"])

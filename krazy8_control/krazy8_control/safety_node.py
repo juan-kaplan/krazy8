@@ -42,24 +42,62 @@ from .landing import land_drone
 from .origin import Origins
 from .pose_input import PoseInput
 
-D, S, DA, SA, I, B = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.DOUBLE_ARRAY,
-                      Parameter.Type.STRING_ARRAY, Parameter.Type.INTEGER, Parameter.Type.BOOL)
+D, S, DA, SA, I, B = (
+    Parameter.Type.DOUBLE,
+    Parameter.Type.STRING,
+    Parameter.Type.DOUBLE_ARRAY,
+    Parameter.Type.STRING_ARRAY,
+    Parameter.Type.INTEGER,
+    Parameter.Type.BOOL,
+)
 HIGH_LEVEL, STREAMING = CommanderState.HIGH_LEVEL, CommanderState.STREAMING
-WHAT = {"wall": "hit the wall", "room": "left the room", "pose_lost": "has no pose", "separation": "too close",
-        "tracking": "far from its setpoint", "tilt": "tilted too much"}
+WHAT = {
+    "wall": "hit the wall",
+    "room": "left the room",
+    "pose_lost": "has no pose",
+    "separation": "too close",
+    "tracking": "far from its setpoint",
+    "tilt": "tilted too much",
+}
 
 
 class SafetyNode(Node):
     def __init__(self):
         super().__init__("safety_node")
-        params = [("drone_names", SA), ("poses_topic", S), ("window_topic", S), ("room_min", DA), ("room_max", DA),
-                  ("wall_thickness", D), ("window_radius", D), ("drone_radius", D), ("window_normal_axis", S),
-                  ("min_normal_horizontal", D), ("check_rate", D), ("check_wall", B), ("check_room", B),
-                  ("check_pose_lost", B), ("check_separation", B), ("check_tracking", B), ("check_tilt", B),
-                  ("wall_margin", D), ("room_margin", D), ("pose_timeout", D), ("min_separation", D),
-                  ("max_tracking_error", D), ("max_tilt", D), ("commander_timeout", D), ("land_height", D),
-                  ("land_duration", D), ("remain_valid_millisecs", I), ("notify_wait", D), ("tilt_debounce", D),
-                  ("origin_window", D), ("origin_max_motion", D), ("origin_max_height", D)]
+        params = [
+            ("drone_names", SA),
+            ("poses_topic", S),
+            ("window_topic", S),
+            ("room_min", DA),
+            ("room_max", DA),
+            ("wall_thickness", D),
+            ("window_radius", D),
+            ("drone_radius", D),
+            ("window_normal_axis", S),
+            ("min_normal_horizontal", D),
+            ("check_rate", D),
+            ("check_wall", B),
+            ("check_room", B),
+            ("check_pose_lost", B),
+            ("check_separation", B),
+            ("check_tracking", B),
+            ("check_tilt", B),
+            ("wall_margin", D),
+            ("room_margin", D),
+            ("pose_timeout", D),
+            ("min_separation", D),
+            ("max_tracking_error", D),
+            ("max_tilt", D),
+            ("commander_timeout", D),
+            ("land_height", D),
+            ("land_duration", D),
+            ("remain_valid_millisecs", I),
+            ("notify_wait", D),
+            ("tilt_debounce", D),
+            ("origin_window", D),
+            ("origin_max_motion", D),
+            ("origin_max_height", D),
+        ]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
@@ -68,8 +106,9 @@ class SafetyNode(Node):
         self.poses = {n: None for n in self.names}  # latest PoseStamped
         self.pose_at = {n: start for n in self.names}  # when it arrived: a drone that never sends one is lost too
         self.window = None  # latest window PoseStamped
-        self.origins = Origins(self.names, self.p["origin_window"], self.p["origin_max_motion"],
-                               self.p["origin_max_height"])  # the floor each drone took off from: where its landing goes
+        self.origins = Origins(
+            self.names, self.p["origin_window"], self.p["origin_max_motion"], self.p["origin_max_height"]
+        )  # the floor each drone took off from: where its landing goes
         self.tilt_since = {}  # drone name -> node time its tilt went over the limit (it stays while it is over)
         self.setpoints = {}  # drone name -> latest streamed position
         self.state, self.state_at = None, start  # latest CommanderState and when it arrived
@@ -77,11 +116,13 @@ class SafetyNode(Node):
         self.landed_alone = False  # the commander-lost backup has run
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         PoseInput(self, self.p["poses_topic"], self.names, self.on_pose)
-        self.create_subscription(PoseStamped, self.p["window_topic"], lambda msg: setattr(self, "window", msg),
-                                 best_effort)
+        self.create_subscription(
+            PoseStamped, self.p["window_topic"], lambda msg: setattr(self, "window", msg), best_effort
+        )
         self.create_subscription(Setpoints, "/krazy8/setpoints", self.on_setpoints, 10)
-        latched = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
-                             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+        )
         self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_state, latched)
         self.event_pub = self.create_publisher(SafetyEvent, "/krazy8/safety_event", latched)
         self.land = {n: self.create_client(Land, f"/{n}/land") for n in self.names}
@@ -140,13 +181,14 @@ class SafetyNode(Node):
             if self.poses[name] is not None:
                 a, q = self.poses[name].pose.position, self.poses[name].pose.orientation
                 points[i], quats[i] = [a.x, a.y, a.z], [q.x, q.y, q.z, q.w]
-        checks = {"pose_lost": lambda: safety.pose_lost(np.array([now - self.pose_at[m] for m in names]),
-                                                        p["pose_timeout"]),
-                  "room": lambda: safety.left_room(points, p["room_min"], p["room_max"], p["room_margin"]),
-                  "wall": lambda: self.wall(points),
-                  "separation": lambda: safety.too_close(points, p["min_separation"]),
-                  "tracking": lambda: self.tracking(points, names),
-                  "tilt": lambda: self.tilt(quats, names, now)}
+        checks = {
+            "pose_lost": lambda: safety.pose_lost(np.array([now - self.pose_at[m] for m in names]), p["pose_timeout"]),
+            "room": lambda: safety.left_room(points, p["room_min"], p["room_max"], p["room_margin"]),
+            "wall": lambda: self.wall(points),
+            "separation": lambda: safety.too_close(points, p["min_separation"]),
+            "tracking": lambda: self.tracking(points, names),
+            "tilt": lambda: self.tilt(quats, names, now),
+        }
         for trigger, check in checks.items():
             hit = check() if p[f"check_{trigger}"] else None
             if hit is not None:
@@ -158,13 +200,20 @@ class SafetyNode(Node):
             return None
         q, c = self.window.pose.orientation, self.window.pose.position
         try:
-            window = window_from_pose([c.x, c.y, c.z], [q.x, q.y, q.z, q.w], self.p["window_normal_axis"],
-                                      self.p["min_normal_horizontal"])
+            window = window_from_pose(
+                [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], self.p["window_normal_axis"], self.p["min_normal_horizontal"]
+            )
         except ValueError as e:
             self.get_logger().warning(f"cannot check the wall: {e}", throttle_duration_sec=5.0)
             return None
-        return safety.wall_hit(points, window, self.p["wall_thickness"] / 2, self.p["window_radius"],
-                               self.p["drone_radius"], self.p["wall_margin"])
+        return safety.wall_hit(
+            points,
+            window,
+            self.p["wall_thickness"] / 2,
+            self.p["window_radius"],
+            self.p["drone_radius"],
+            self.p["wall_margin"],
+        )
 
     def tilt(self, quats, names, now):
         """Over max_tilt for tilt_debounce s: the mocap's attitude glitches (4 samples of 160 degrees in 0.05 s) must not land us."""
@@ -192,14 +241,22 @@ class SafetyNode(Node):
 
     def land_alone(self):
         """The commander is gone: land every drone ourselves, in the commander's order."""
-        self.get_logger().error(f"safety: no commander state for {self.p['commander_timeout']} s while a drone "
-                                f"flies; landing the flying drones without it")
+        self.get_logger().error(
+            f"safety: no commander state for {self.p['commander_timeout']} s while a drone "
+            f"flies; landing the flying drones without it"
+        )
         streaming = [n for n, m in zip(self.state.drone_names, self.state.modes) if m == STREAMING]
         for n in self.flying_names():
             origin = self.origins.home(n)
-            land_drone(self, self.land[n], self.notify[n] if n in streaming else None,
-                       (0.0 if origin is None else origin[2]) + self.p["land_height"], self.p["land_duration"],
-                       self.p["remain_valid_millisecs"], self.p["notify_wait"])
+            land_drone(
+                self,
+                self.land[n],
+                self.notify[n] if n in streaming else None,
+                (0.0 if origin is None else origin[2]) + self.p["land_height"],
+                self.p["land_duration"],
+                self.p["remain_valid_millisecs"],
+                self.p["notify_wait"],
+            )
         self.landed_alone = True
 
 

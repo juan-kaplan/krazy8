@@ -36,7 +36,9 @@ def test_wall_margin_makes_it_more_lenient_or_stricter():
 
 def test_room_fires_just_outside_and_is_quiet_inside_the_margin():
     lo, hi = [-2.0, -2.0, 0.0], [2.0, 2.0, 2.0]
-    assert left_room(points([-2.0, 0.0, 1.0], [2.05, 0.0, 1.0]), lo, hi, 0.10) is None  # on the edge, and inside the margin
+    assert (
+        left_room(points([-2.0, 0.0, 1.0], [2.05, 0.0, 1.0]), lo, hi, 0.10) is None
+    )  # on the edge, and inside the margin
     idx, value, limit = left_room(points([0.0, 0.0, 1.0], [0.0, -2.11, 1.0], [0.0, 0.0, 2.2]), lo, hi, 0.10)
     assert list(idx) == [1, 2] and value == pytest.approx(0.2) and limit == 0.10
 
@@ -68,6 +70,7 @@ def test_tracking_fires_past_the_limit_and_ignores_drones_without_a_setpoint():
 def test_tilt_fires_past_the_limit():
     def about_x(angle):  # quaternion x, y, z, w of a rotation about x
         return [np.sin(angle / 2), 0.0, 0.0, np.cos(angle / 2)]
+
     quats = np.array([about_x(0.0), about_x(0.69), about_x(0.71)])
     idx, value, limit = tilt(quats, 0.70)
     assert list(idx) == [2] and value == pytest.approx(0.71) and limit == 0.70

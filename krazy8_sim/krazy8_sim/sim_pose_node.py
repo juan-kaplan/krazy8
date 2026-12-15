@@ -20,10 +20,15 @@ from tf2_ros import Buffer, TransformException, TransformListener
 class SimPoseNode(Node):
     def __init__(self):
         super().__init__("sim_pose_node")
-        for name, type_ in [("drone_names", Parameter.Type.STRING_ARRAY), ("poses_topic", Parameter.Type.STRING),
-                            ("poses_frame", Parameter.Type.STRING), ("world_frame", Parameter.Type.STRING),
-                            ("pose_rate", Parameter.Type.DOUBLE), ("window_body", Parameter.Type.STRING),
-                            ("sim_window_topic", Parameter.Type.STRING)]:
+        for name, type_ in [
+            ("drone_names", Parameter.Type.STRING_ARRAY),
+            ("poses_topic", Parameter.Type.STRING),
+            ("poses_frame", Parameter.Type.STRING),
+            ("world_frame", Parameter.Type.STRING),
+            ("pose_rate", Parameter.Type.DOUBLE),
+            ("window_body", Parameter.Type.STRING),
+            ("sim_window_topic", Parameter.Type.STRING),
+        ]:
             self.declare_parameter(name, type_)
         value = lambda name: self.get_parameter(name).value  # noqa: E731
         self.names = value("drone_names")
@@ -47,7 +52,10 @@ class SimPoseNode(Node):
             msg.header.stamp = t.header.stamp
             named = NamedPose(name=name)
             named.pose.position.x, named.pose.position.y, named.pose.position.z = (
-                t.transform.translation.x, t.transform.translation.y, t.transform.translation.z)
+                t.transform.translation.x,
+                t.transform.translation.y,
+                t.transform.translation.z,
+            )
             named.pose.orientation = t.transform.rotation
             msg.poses.append(named)
         if msg.poses and self.window is not None:  # the lab's mocap has the window among its bodies

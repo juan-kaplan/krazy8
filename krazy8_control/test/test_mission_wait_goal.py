@@ -20,8 +20,19 @@ REFUSED = ["room (cf1,) at t=9.00 s: -0.050"]
 
 
 def mission(wait_for_goal):
-    rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
-                     str(CONFIG / "mission.yaml"), "-p", "levels:=[1,2]", "-p", f"wait_for_goal:={str(wait_for_goal).lower()}"])
+    rclpy.init(
+        args=[
+            "--ros-args",
+            "--params-file",
+            str(CONFIG / "common.yaml"),
+            "--params-file",
+            str(CONFIG / "mission.yaml"),
+            "-p",
+            "levels:=[1,2]",
+            "-p",
+            f"wait_for_goal:={str(wait_for_goal).lower()}",
+        ]
+    )
     node = MissionNode()
     node.commander = CommanderState()  # no drone flying
     node.poses = {n: Point() for n in ("cf1", "cf2")}

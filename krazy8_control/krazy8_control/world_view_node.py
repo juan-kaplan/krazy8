@@ -37,8 +37,14 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 from .pose_input import PoseInput
 
-D, S, DA, SA, I, B = (Parameter.Type.DOUBLE, Parameter.Type.STRING, Parameter.Type.DOUBLE_ARRAY,
-                      Parameter.Type.STRING_ARRAY, Parameter.Type.INTEGER, Parameter.Type.BOOL)
+D, S, DA, SA, I, B = (
+    Parameter.Type.DOUBLE,
+    Parameter.Type.STRING,
+    Parameter.Type.DOUBLE_ARRAY,
+    Parameter.Type.STRING_ARRAY,
+    Parameter.Type.INTEGER,
+    Parameter.Type.BOOL,
+)
 
 
 EMERGENCY_TEXT_ID = 20  # drones use 10 + i and the plan 100 + k
@@ -52,8 +58,10 @@ def points(array):
 def goal_box(room_min, room_max, room_margin, offsets):
     """(lo, hi) x, y of the group centres whose drones at `offsets` (n, 3) all stay room_margin inside the room."""
     offsets = np.asarray(offsets)[:, :2]
-    return (np.asarray(room_min[:2]) + room_margin - offsets.min(axis=0),
-            np.asarray(room_max[:2]) - room_margin - offsets.max(axis=0))
+    return (
+        np.asarray(room_min[:2]) + room_margin - offsets.min(axis=0),
+        np.asarray(room_max[:2]) - room_margin - offsets.max(axis=0),
+    )
 
 
 def wall_triangles(u0, u1, v0, v1, radius, segments):
@@ -74,15 +82,43 @@ def wall_triangles(u0, u1, v0, v1, radius, segments):
 class WorldViewNode(Node):
     def __init__(self):
         super().__init__("world_view_node")
-        params = [("drone_names", SA), ("poses_topic", S), ("window_topic", S), ("room_min", DA),
-                  ("room_max", DA), ("wall_thickness", D), ("window_radius", D), ("drone_radius", D),
-                  ("window_normal_axis", S), ("min_normal_horizontal", D), ("frame_id", S),
-                  ("publish_rate", D), ("room_color", DA), ("wall_color", DA), ("window_color", DA),
-                  ("emergency_color", DA), ("emergency_text_position", DA), ("emergency_text_height", D), ("emergency_text_width", I),
-                  ("wall_segments", I), ("line_width", D), ("plan_labels", SA), ("plan_colors", DA),
-                  ("drone_colors", DA), ("drone_alpha", D), ("room_margin", D), ("formation_side", D),
-                  ("formation_yaw", D), ("goal_topic", S), ("goal_color", DA), ("goal_size", D), ("area_color", DA),
-                  ("status_color", DA), ("status_text_position", DA), ("status_text_height", D)]
+        params = [
+            ("drone_names", SA),
+            ("poses_topic", S),
+            ("window_topic", S),
+            ("room_min", DA),
+            ("room_max", DA),
+            ("wall_thickness", D),
+            ("window_radius", D),
+            ("drone_radius", D),
+            ("window_normal_axis", S),
+            ("min_normal_horizontal", D),
+            ("frame_id", S),
+            ("publish_rate", D),
+            ("room_color", DA),
+            ("wall_color", DA),
+            ("window_color", DA),
+            ("emergency_color", DA),
+            ("emergency_text_position", DA),
+            ("emergency_text_height", D),
+            ("emergency_text_width", I),
+            ("wall_segments", I),
+            ("line_width", D),
+            ("plan_labels", SA),
+            ("plan_colors", DA),
+            ("drone_colors", DA),
+            ("drone_alpha", D),
+            ("room_margin", D),
+            ("formation_side", D),
+            ("formation_yaw", D),
+            ("goal_topic", S),
+            ("goal_color", DA),
+            ("goal_size", D),
+            ("area_color", DA),
+            ("status_color", DA),
+            ("status_text_position", DA),
+            ("status_text_height", D),
+        ]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
@@ -97,19 +133,41 @@ class WorldViewNode(Node):
         self.mission = None  # latest MissionStatus
         self.plan_lines = 0  # plan markers drawn last time, so a shorter plan can delete the extra ones
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
-        self.create_subscription(PoseStamped, self.p["window_topic"], lambda msg: self.latest.update({"window": msg}),
-                                 best_effort)
+        self.create_subscription(
+            PoseStamped, self.p["window_topic"], lambda msg: self.latest.update({"window": msg}), best_effort
+        )
         PoseInput(self, self.p["poses_topic"], self.p["drone_names"], lambda name, msg: self.latest.update({name: msg}))
-        self.create_subscription(Trajectory, "/krazy8/plan", lambda msg: setattr(self, "plan", msg), QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
-        self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_state, QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        self.create_subscription(
+            Trajectory,
+            "/krazy8/plan",
+            lambda msg: setattr(self, "plan", msg),
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
+        self.create_subscription(
+            CommanderState,
+            "/krazy8/commander_state",
+            self.on_state,
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
         for durability in (QoSDurabilityPolicy.VOLATILE, QoSDurabilityPolicy.TRANSIENT_LOCAL):  # like the planner
-            self.create_subscription(PoseStamped, self.p["goal_topic"], lambda msg: self.latest.update({"goal": msg}),
-                                     QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=durability))
-        self.create_subscription(MissionStatus, "/krazy8/mission_status", lambda msg: setattr(self, "mission", msg),
-                                 QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
-                                            durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+            self.create_subscription(
+                PoseStamped,
+                self.p["goal_topic"],
+                lambda msg: self.latest.update({"goal": msg}),
+                QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=durability),
+            )
+        self.create_subscription(
+            MissionStatus,
+            "/krazy8/mission_status",
+            lambda msg: setattr(self, "mission", msg),
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
         self.pub = self.create_publisher(MarkerArray, "/krazy8/world_markers", 1)
         self.create_timer(1.0 / self.p["publish_rate"], self.publish)
 
@@ -139,8 +197,12 @@ class WorldViewNode(Node):
             markers += self.plan_markers()
         for i, name in enumerate(self.p["drone_names"]):
             if name in self.latest:
-                m = self.marker(10 + i, Marker.SPHERE, [*self.p["drone_colors"][3 * i:3 * i + 3], self.p["drone_alpha"]],
-                                [2 * self.p["drone_radius"]] * 3)
+                m = self.marker(
+                    10 + i,
+                    Marker.SPHERE,
+                    [*self.p["drone_colors"][3 * i : 3 * i + 3], self.p["drone_alpha"]],
+                    [2 * self.p["drone_radius"]] * 3,
+                )
                 m.pose.position = self.latest[name].pose.position
                 markers.append(m)
         markers.append(self.reason_marker())
@@ -151,10 +213,16 @@ class WorldViewNode(Node):
         """The emergency reason as a big text; a DELETE when there is none, so RViz drops it."""
         if self.reason is None:
             return Marker(ns="krazy8", id=EMERGENCY_TEXT_ID, action=Marker.DELETE)
-        m = self.marker(EMERGENCY_TEXT_ID, Marker.TEXT_VIEW_FACING, self.p["emergency_color"],
-                        (0.0, 0.0, self.p["emergency_text_height"]))
+        m = self.marker(
+            EMERGENCY_TEXT_ID,
+            Marker.TEXT_VIEW_FACING,
+            self.p["emergency_color"],
+            (0.0, 0.0, self.p["emergency_text_height"]),
+        )
         m.pose.position.x, m.pose.position.y, m.pose.position.z = self.p["emergency_text_position"]
-        m.text = "\n".join(textwrap.wrap(f"EMERGENCY: {self.reason}", self.p["emergency_text_width"]))  # RViz does not wrap
+        m.text = "\n".join(
+            textwrap.wrap(f"EMERGENCY: {self.reason}", self.p["emergency_text_width"])
+        )  # RViz does not wrap
         return m
 
     def goal_markers(self):
@@ -176,18 +244,26 @@ class WorldViewNode(Node):
             m = self.marker(GOAL_ID, Marker.SPHERE, p["goal_color"], [p["goal_size"]] * 3)
             m.pose.position = self.latest["goal"].pose.position
             markers.append(m)
-        text = self.marker(STATUS_TEXT_ID, Marker.TEXT_VIEW_FACING, p["status_color"], (0.0, 0.0, p["status_text_height"]))
+        text = self.marker(
+            STATUS_TEXT_ID, Marker.TEXT_VIEW_FACING, p["status_color"], (0.0, 0.0, p["status_text_height"])
+        )
         text.pose.position.x, text.pose.position.y, text.pose.position.z = p["status_text_position"]
         state = self.mission.state if self.mission is not None else "no mission status yet"
-        text.text = f"{state}, level {level}" + ("\nclick 2D Goal Pose" if state == "WAIT_GOAL" else "")  # short: RViz does not wrap
+        text.text = f"{state}, level {level}" + (
+            "\nclick 2D Goal Pose" if state == "WAIT_GOAL" else ""
+        )  # short: RViz does not wrap
         return markers + [text]
 
     def wall_markers(self, pose, room_corners):
         """The wall slab with the window hole, and rings on both faces of the hole."""
         q = pose.orientation
         try:
-            window = window_from_pose([pose.position.x, pose.position.y, pose.position.z], [q.x, q.y, q.z, q.w],
-                                      self.p["window_normal_axis"], self.p["min_normal_horizontal"])
+            window = window_from_pose(
+                [pose.position.x, pose.position.y, pose.position.z],
+                [q.x, q.y, q.z, q.w],
+                self.p["window_normal_axis"],
+                self.p["min_normal_horizontal"],
+            )
         except ValueError as e:
             self.get_logger().warning(f"cannot draw the wall: {e}", throttle_duration_sec=5.0)
             return []
@@ -218,9 +294,9 @@ class WorldViewNode(Node):
         for path in pos:
             for label, run in itertools.groupby(range(len(labels)), key=lambda j: labels[j]):
                 run = list(run)
-                color = self.p["plan_colors"][3 * names.index(label):][:3] if label in names else [1.0, 1.0, 1.0]
+                color = self.p["plan_colors"][3 * names.index(label) :][:3] if label in names else [1.0, 1.0, 1.0]
                 m = self.marker(100 + len(markers), Marker.LINE_STRIP, color, (self.p["line_width"], 0.0, 0.0))
-                m.points = points(path[run[0]:run[-1] + 2])  # one more sample, so neighbouring runs touch
+                m.points = points(path[run[0] : run[-1] + 2])  # one more sample, so neighbouring runs touch
                 markers.append(m)
         drawn = len(markers)
         markers += [Marker(ns="krazy8", id=100 + k, action=Marker.DELETE) for k in range(drawn, self.plan_lines)]

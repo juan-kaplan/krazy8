@@ -14,7 +14,7 @@ MIN_JERK_PEAK_ACCEL = 10 / np.sqrt(3)  # 5.7735
 def min_jerk(tau):
     """s(tau); tau is clipped to [0, 1]."""
     tau = np.clip(tau, 0.0, 1.0)
-    return tau ** 3 * (10 - 15 * tau + 6 * tau ** 2)
+    return tau**3 * (10 - 15 * tau + 6 * tau**2)
 
 
 def duration(length, p):

@@ -47,28 +47,53 @@ class RequirementsChecker(Node):
         for f in fields(Limits):
             self.declare_parameter(f.name, TYPES[f.type])
         values = {f.name: self.get_parameter(f.name).value for f in fields(Limits)}
-        self.limits = Limits(**dict(values, room_min=np.asarray(values["room_min"], float),
-                                    room_max=np.asarray(values["room_max"], float)))
-        for name, type_ in [("drone_names", Parameter.Type.STRING_ARRAY), ("poses_topic", S), ("window_topic", S),
-                            ("goal_topic", S), ("origin_window", D), ("origin_max_motion", D), ("origin_max_height", D),
-                            ("hold_label", S), ("finish_delay", D), ("out_dir", S)]:
+        self.limits = Limits(
+            **dict(
+                values, room_min=np.asarray(values["room_min"], float), room_max=np.asarray(values["room_max"], float)
+            )
+        )
+        for name, type_ in [
+            ("drone_names", Parameter.Type.STRING_ARRAY),
+            ("poses_topic", S),
+            ("window_topic", S),
+            ("goal_topic", S),
+            ("origin_window", D),
+            ("origin_max_motion", D),
+            ("origin_max_height", D),
+            ("hold_label", S),
+            ("finish_delay", D),
+            ("out_dir", S),
+        ]:
             self.declare_parameter(name, type_)
         value = lambda name: self.get_parameter(name).value  # noqa: E731
         self.names, self.hold_label = list(value("drone_names")), value("hold_label")
-        self.origins = Origins(self.names, value("origin_window"), value("origin_max_motion"), value("origin_max_height"))
+        self.origins = Origins(
+            self.names, value("origin_window"), value("origin_max_motion"), value("origin_max_height")
+        )
         self.out_dir, self.finish_delay = Path(value("out_dir")).expanduser(), value("finish_delay")
         self.levels, self.state, self.label = [], "IDLE", ""
-        self.last, self.latest, self.plans = {}, {}, {}  # drone -> latest position; "window"/"goal" -> pose; id -> (labels, bounds)
+        self.last, self.latest, self.plans = (
+            {},
+            {},
+            {},
+        )  # drone -> latest position; "window"/"goal" -> pose; id -> (labels, bounds)
         self.finished, self.exit_code = False, 1
 
         best_effort = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT)
-        latched = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
-                             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+        )
         self.create_subscription(NamedPoseArray, value("poses_topic"), self.on_poses, best_effort)
-        self.create_subscription(PoseStamped, value("window_topic"), lambda m: self.latest.update(window=m), best_effort)
+        self.create_subscription(
+            PoseStamped, value("window_topic"), lambda m: self.latest.update(window=m), best_effort
+        )
         for durability in (QoSDurabilityPolicy.VOLATILE, QoSDurabilityPolicy.TRANSIENT_LOCAL):  # like the planner
-            self.create_subscription(PoseStamped, value("goal_topic"), lambda m: self.latest.update(goal=m), QoSProfile(
-                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=durability))
+            self.create_subscription(
+                PoseStamped,
+                value("goal_topic"),
+                lambda m: self.latest.update(goal=m),
+                QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=durability),
+            )
         self.create_subscription(MissionStatus, "/krazy8/mission_status", self.on_mission, latched)
         self.create_subscription(SafetyEvent, "/krazy8/safety_event", self.on_safety, latched)
         self.create_subscription(CommanderState, "/krazy8/commander_state", self.on_commander, latched)
@@ -123,9 +148,12 @@ class RequirementsChecker(Node):
             if "window" in self.latest:
                 pose, limits = self.latest["window"].pose, self.limits
                 try:
-                    level.window = window_from_pose(xyz(pose.position), [pose.orientation.x, pose.orientation.y,
-                                                    pose.orientation.z, pose.orientation.w], limits.window_normal_axis,
-                                                    limits.min_normal_horizontal)
+                    level.window = window_from_pose(
+                        xyz(pose.position),
+                        [pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w],
+                        limits.window_normal_axis,
+                        limits.min_normal_horizontal,
+                    )
                 except ValueError as e:
                     self.get_logger().error(f"window of level {level.level}: {e}")
         elif msg.state == "LAND":
@@ -182,8 +210,11 @@ def main():
         pass
     if not node.finished:
         level = node.levels[-1].level if node.levels else "-"
-        print(f"\nNOT FINISHED: the run stopped before DONE or ABORTED (mission state {node.state}, level {level}); "
-              "no verdict.", flush=True)
+        print(
+            f"\nNOT FINISHED: the run stopped before DONE or ABORTED (mission state {node.state}, level {level}); "
+            "no verdict.",
+            flush=True,
+        )
     rclpy.try_shutdown()
     sys.exit(node.exit_code)
 

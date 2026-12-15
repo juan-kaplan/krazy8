@@ -35,8 +35,8 @@ from .profile import duration, min_jerk
 
 @dataclass
 class Plan:
-    t: np.ndarray      # (M,) seconds
-    pos: np.ndarray    # (N, M, 3)
+    t: np.ndarray  # (M,) seconds
+    pos: np.ndarray  # (N, M, 3)
     vel: np.ndarray
     acc: np.ndarray
     label: np.ndarray  # (M,) assemble, formation, morph, cross, hold, disassemble
@@ -86,9 +86,19 @@ def _fly(start, knots, p, arrival=False):
     if not legs:
         return start[:, None, :], np.array([knots[-1][1]])
     shifts = np.array([d for d, _ in legs])  # (K, N, 3)
-    first_guess = np.array([duration(np.linalg.norm(d, axis=1).max(), p) * (
-        p.assemble_slowdown if name in ("assemble", "disassemble") else p.morph_slowdown if name == "morph" else 1.0)
-        for d, name in legs])
+    first_guess = np.array(
+        [
+            duration(np.linalg.norm(d, axis=1).max(), p)
+            * (
+                p.assemble_slowdown
+                if name in ("assemble", "disassemble")
+                else p.morph_slowdown
+                if name == "morph"
+                else 1.0
+            )
+            for d, name in legs
+        ]
+    )
     if arrival and legs[-1][1] == "formation":
         first_guess[-1] *= p.arrival_slowdown
     slow = 1.0
@@ -100,8 +110,9 @@ def _fly(start, knots, p, arrival=False):
         pos = start[:, None, :] + np.einsum("km,knc->nmc", progress, shifts)
         vel = np.gradient(pos, p.plan_dt, axis=1)
         acc = np.gradient(vel, p.plan_dt, axis=1)
-        ratio = max(np.linalg.norm(vel, axis=2).max() / p.max_speed,
-                    np.sqrt(np.linalg.norm(acc, axis=2).max() / p.max_accel))
+        ratio = max(
+            np.linalg.norm(vel, axis=2).max() / p.max_speed, np.sqrt(np.linalg.norm(acc, axis=2).max() / p.max_accel)
+        )
         if ratio <= 1:
             break
         slow *= max(ratio, 1.05)  # at least 5%, so rounding to whole samples cannot stall the loop
@@ -137,12 +148,19 @@ def _route(c0, c1, tri, window, p):
     d = -s0 * horizontal_normal(window)  # direction of travel through the window
     line = line_offsets(tri, d, p)
     reach = max(np.linalg.norm(line, axis=1).max(), np.linalg.norm(tri, axis=1).max())
-    clear = p.wall_thickness / 2 + p.wall_clearance + reach  # centre distance at which the whole group is out of the slab
+    clear = (
+        p.wall_thickness / 2 + p.wall_clearance + reach
+    )  # centre distance at which the whole group is out of the slab
     a = p.approach_distance  # centre distance to the wall plane where the line is formed
     if np.linalg.norm(tri, axis=1).max() > p.window_radius - p.drone_radius:
         a = max(a, clear)  # the triangle does not fit through the window, so the line must be formed before the slab
     run = max(p.break_radius, np.abs((line - tri) @ d).max())  # length of the morph run along the axis
     near, far = (window.center + x * window.normal for x in (s0 * a, -s0 * a))
     before, after = (window.center + x * window.normal for x in (s0 * max(a + run, clear), -s0 * max(a + run, clear)))
-    return [(before + tri, "formation"), (near + line, "morph"), (far + line, "cross"),
-            (after + tri, "morph"), (c1 + tri, "formation")]
+    return [
+        (before + tri, "formation"),
+        (near + line, "morph"),
+        (far + line, "cross"),
+        (after + tri, "morph"),
+        (c1 + tri, "formation"),
+    ]

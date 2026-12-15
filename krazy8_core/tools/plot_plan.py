@@ -11,6 +11,7 @@ from itertools import combinations
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -22,8 +23,14 @@ from krazy8_core.geometry import window_from_pose  # noqa: E402
 from krazy8_core.params import Params  # noqa: E402
 from krazy8_core.plan import make_plan  # noqa: E402
 
-COLOURS = {"assemble": "tab:gray", "formation": "tab:blue", "morph": "tab:orange", "cross": "tab:red",
-           "hold": "tab:green", "disassemble": "tab:gray"}
+COLOURS = {
+    "assemble": "tab:gray",
+    "formation": "tab:blue",
+    "morph": "tab:orange",
+    "cross": "tab:red",
+    "hold": "tab:green",
+    "disassemble": "tab:gray",
+}
 
 
 def spans(label):
@@ -47,16 +54,21 @@ def plot_3d(plan, window, p, path):
     rect = [(e[0], e[1], z) for e, z in ((e0, lo[2]), (e1, lo[2]), (e1, hi[2]), (e0, hi[2]), (e0, lo[2]))]
     ax.plot(*zip(*rect), color="tab:brown", lw=0.8)
     th = np.linspace(0, 2 * np.pi, 100)
-    ax.plot(*(window.center[:, None] + p.window_radius * (np.cos(th) * u[:, None] + np.sin(th) * v[:, None])),
-            color="tab:brown", lw=2)
+    ax.plot(
+        *(window.center[:, None] + p.window_radius * (np.cos(th) * u[:, None] + np.sin(th) * v[:, None])),
+        color="tab:brown",
+        lw=2,
+    )
     for i, x in enumerate(plan.pos):
         for a, b, lab in spans(plan.label):
-            ax.plot(*x[a:b + 1].T, color=COLOURS[lab], lw=1.5)
+            ax.plot(*x[a : b + 1].T, color=COLOURS[lab], lw=1.5)
         ax.text(*x[0], f"{i}")
     for lab, c in COLOURS.items():
         ax.plot([], [], color=c, label=lab)
     ax.legend(loc="upper left")
-    ax.set(xlabel="x [m]", ylabel="y [m]", zlabel="z [m]", xlim=(lo[0], hi[0]), ylim=(lo[1], hi[1]), zlim=(lo[2], hi[2]))
+    ax.set(
+        xlabel="x [m]", ylabel="y [m]", zlabel="z [m]", xlim=(lo[0], hi[0]), ylim=(lo[1], hi[1]), zlim=(lo[2], hi[2])
+    )
     ax.set_box_aspect(hi - lo)
     plt.savefig(path, dpi=120, bbox_inches="tight")
 
@@ -88,7 +100,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 3
     config = Path(__file__).resolve().parent.parent / "config"
-    p = Params.from_dict(yaml.safe_load(Path(sys.argv[3] if len(sys.argv) > 3 else config / "example.yaml").read_text()))
+    p = Params.from_dict(
+        yaml.safe_load(Path(sys.argv[3] if len(sys.argv) > 3 else config / "example.yaml").read_text())
+    )
     m = yaml.safe_load(Path(sys.argv[4] if len(sys.argv) > 4 else config / "example_mission.yaml").read_text())
     window = window_from_pose(m["window_center"], m["window_quat"], p.window_normal_axis, p.min_normal_horizontal)
     origins = np.array(m["origins"], float)[:n]

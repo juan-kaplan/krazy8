@@ -56,21 +56,49 @@ from .landing import land_drone
 from .origin import Origins
 from .pose_input import PoseInput
 
-B, D, I, S, SA = (Parameter.Type.BOOL, Parameter.Type.DOUBLE, Parameter.Type.INTEGER, Parameter.Type.STRING,
-                    Parameter.Type.STRING_ARRAY)
-IDLE, HIGH_LEVEL, STREAMING, EMERGENCY = (CommanderState.IDLE, CommanderState.HIGH_LEVEL, CommanderState.STREAMING,
-                                          CommanderState.EMERGENCY)
+B, D, I, S, SA = (
+    Parameter.Type.BOOL,
+    Parameter.Type.DOUBLE,
+    Parameter.Type.INTEGER,
+    Parameter.Type.STRING,
+    Parameter.Type.STRING_ARRAY,
+)
+IDLE, HIGH_LEVEL, STREAMING, EMERGENCY = (
+    CommanderState.IDLE,
+    CommanderState.HIGH_LEVEL,
+    CommanderState.STREAMING,
+    CommanderState.EMERGENCY,
+)
 
 
 class CommanderNode(Node):
     def __init__(self):
         super().__init__("commander_node")
-        params = [("drone_names", SA), ("poses_topic", S), ("takeoff_height", D),
-                  ("takeoff_duration", D), ("takeoff_tolerance", D), ("settle_time", D),
-                  ("takeoff_timeout", D), ("land_height", D), ("land_duration", D), ("landed_margin", D),
-                  ("landed_time", D), ("land_timeout", D), ("state_rate", D), ("mission_timeout", D),
-                  ("setpoint_timeout", D), ("remain_valid_millisecs", I), ("notify_wait", D), ("origin_window", D),
-                  ("origin_max_motion", D), ("origin_max_height", D), ("arm", B), ("arm_timeout", D), ("arm_settle", D)]
+        params = [
+            ("drone_names", SA),
+            ("poses_topic", S),
+            ("takeoff_height", D),
+            ("takeoff_duration", D),
+            ("takeoff_tolerance", D),
+            ("settle_time", D),
+            ("takeoff_timeout", D),
+            ("land_height", D),
+            ("land_duration", D),
+            ("landed_margin", D),
+            ("landed_time", D),
+            ("land_timeout", D),
+            ("state_rate", D),
+            ("mission_timeout", D),
+            ("setpoint_timeout", D),
+            ("remain_valid_millisecs", I),
+            ("notify_wait", D),
+            ("origin_window", D),
+            ("origin_max_motion", D),
+            ("origin_max_height", D),
+            ("arm", B),
+            ("arm_timeout", D),
+            ("arm_settle", D),
+        ]
         for name, type_ in params:
             self.declare_parameter(name, type_)
         self.p = {name: self.get_parameter(name).value for name, _ in params}
@@ -81,25 +109,44 @@ class CommanderNode(Node):
         self.lock = threading.Lock()  # forwarding a setpoint vs leaving STREAMING; a takeoff vs an emergency
         self.setpoints, self.setpoints_at = None, 0.0  # latest Setpoints and when it arrived
         self.latest = {}  # drone name -> latest pose
-        self.origins = Origins(self.names, self.p["origin_window"], self.p["origin_max_motion"],
-                               self.p["origin_max_height"])  # the pose of each drone on the floor before its first takeoff
+        self.origins = Origins(
+            self.names, self.p["origin_window"], self.p["origin_max_motion"], self.p["origin_max_height"]
+        )  # the pose of each drone on the floor before its first takeoff
         PoseInput(self, self.p["poses_topic"], self.names, self.on_pose)
         self.last_beat = self.now()
-        self.create_subscription(Empty, "/krazy8/mission_heartbeat", lambda _: setattr(self, "last_beat", self.now()),
-                                 10)
+        self.create_subscription(
+            Empty, "/krazy8/mission_heartbeat", lambda _: setattr(self, "last_beat", self.now()), 10
+        )
         self.create_subscription(Setpoints, "/krazy8/setpoints", self.on_setpoints, 10)
-        self.create_subscription(SafetyEvent, "/krazy8/safety_event", self.on_safety_event, QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        self.create_subscription(
+            SafetyEvent,
+            "/krazy8/safety_event",
+            self.on_safety_event,
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
         self.full_state = {n: self.create_publisher(FullState, f"/{n}/cmd_full_state", 10) for n in self.names}
         self.takeoff = {n: self.create_client(Takeoff, f"/{n}/takeoff") for n in self.names}
         self.land = {n: self.create_client(Land, f"/{n}/land") for n in self.names}
         self.notify = {n: self.create_client(NotifySetpointsStop, f"/{n}/notify_setpoints_stop") for n in self.names}
         self.arm = {n: self.create_client(Arm, f"/{n}/arm") for n in self.names} if self.p["arm"] else {}
-        self.state_pub = self.create_publisher(CommanderState, "/krazy8/commander_state", QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
-        self.action = ActionServer(self, SetMode, "/krazy8/set_mode", self.execute,
-                                   goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.REJECT,
-                                   callback_group=ReentrantCallbackGroup())  # execute blocks; the timer must run
+        self.state_pub = self.create_publisher(
+            CommanderState,
+            "/krazy8/commander_state",
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
+        self.action = ActionServer(
+            self,
+            SetMode,
+            "/krazy8/set_mode",
+            self.execute,
+            goal_callback=self.on_goal,
+            cancel_callback=lambda _: CancelResponse.REJECT,
+            callback_group=ReentrantCallbackGroup(),
+        )  # execute blocks; the timer must run
         self.create_timer(1.0 / self.p["state_rate"], self.on_timer)
         self.publish_state()
 
@@ -119,8 +166,9 @@ class CommanderNode(Node):
         self.publish_state()
 
     def publish_state(self):
-        self.state_pub.publish(CommanderState(drone_names=list(self.names), modes=[self.modes[n] for n in self.names],
-                                              reason=self.reason))
+        self.state_pub.publish(
+            CommanderState(drone_names=list(self.names), modes=[self.modes[n] for n in self.names], reason=self.reason)
+        )
 
     def on_goal(self, goal):
         busy = self.job is not None and not self.job.done.is_set()
@@ -155,8 +203,11 @@ class CommanderNode(Node):
         missing = [n for n in job.drones if n not in self.latest or self.origins.get(n) is None]
         not_ready = [n for n in job.drones if not self.takeoff[n].service_is_ready()]
         if missing or not_ready:
-            return job.finish(False, f"no pose or steady origin yet (moving, in the air or no pose): {missing}; "
-                                     f"no takeoff service yet: {not_ready}")
+            return job.finish(
+                False,
+                f"no pose or steady origin yet (moving, in the air or no pose): {missing}; "
+                f"no takeoff service yet: {not_ready}",
+            )
         heights = {n: self.origins.get(n)[2] + self.p["takeoff_height"] for n in job.drones}  # absolute, from its start
         refused = self.arm_drones(job) if self.p["arm"] else None
         if refused:
@@ -165,8 +216,9 @@ class CommanderNode(Node):
             if job.done.is_set():
                 return  # an emergency (a safety event) ended it while arming: no takeoff
             for n in job.drones:
-                self.takeoff[n].call_async(Takeoff.Request(height=heights[n], duration=Duration(
-                    seconds=self.p["takeoff_duration"]).to_msg()))
+                self.takeoff[n].call_async(
+                    Takeoff.Request(height=heights[n], duration=Duration(seconds=self.p["takeoff_duration"]).to_msg())
+                )
             self.set_modes(HIGH_LEVEL, "takeoff", job.drones)
 
     def arm_drones(self, job):
@@ -197,8 +249,11 @@ class CommanderNode(Node):
         sp = self.setpoints
         if any(self.modes[n] != HIGH_LEVEL for n in job.drones):
             return job.finish(False, "stream needs every drone of the goal HIGH_LEVEL")
-        if sp is None or self.now() - self.setpoints_at > self.p["setpoint_timeout"] or not set(job.drones) <= set(
-                sp.drone_names):
+        if (
+            sp is None
+            or self.now() - self.setpoints_at > self.p["setpoint_timeout"]
+            or not set(job.drones) <= set(sp.drone_names)
+        ):
             return job.finish(False, "no fresh setpoints for every drone of the goal")
         for name in job.drones:
             first = self.setpoint_position(sp, list(sp.drone_names).index(name))
@@ -236,9 +291,15 @@ class CommanderNode(Node):
                 self.set_modes(HIGH_LEVEL, "streaming stopped", streaming)
         for n in names:
             origin = self.origins.home(n)
-            land_drone(self, self.land[n], self.notify[n] if n in streaming else None,
-                       (0.0 if origin is None else origin[2]) + self.p["land_height"], self.p["land_duration"],
-                       self.p["remain_valid_millisecs"], self.p["notify_wait"])
+            land_drone(
+                self,
+                self.land[n],
+                self.notify[n] if n in streaming else None,
+                (0.0 if origin is None else origin[2]) + self.p["land_height"],
+                self.p["land_duration"],
+                self.p["remain_valid_millisecs"],
+                self.p["notify_wait"],
+            )
 
     def on_timer(self):
         now = self.now()
@@ -260,7 +321,9 @@ class CommanderNode(Node):
 
     def emergency(self, reason):
         """Land the flying drones, stop the running goal and stay in EMERGENCY (every drone)."""
-        with self.lock:  # a takeoff in its locked section either finishes first (its drones are flying here) or sees done
+        with (
+            self.lock
+        ):  # a takeoff in its locked section either finishes first (its drones are flying here) or sees done
             flying = [n for n in self.names if self.modes[n] in (HIGH_LEVEL, STREAMING)]
             if self.job is not None:
                 self.job.finish(False, f"emergency: {reason}")
@@ -274,8 +337,13 @@ class CommanderNode(Node):
             ok = all(np.linalg.norm(self.hover_error(n)) <= self.p["takeoff_tolerance"] for n in job.drones)
             hold, timeout = self.p["settle_time"], self.p["takeoff_timeout"]
         else:
-            ok = all(n in self.latest and self.origins.home(n) is not None and self.latest[n].pose.position.z <=
-                     self.origins.home(n)[2] + self.p["land_height"] + self.p["landed_margin"] for n in job.drones)
+            ok = all(
+                n in self.latest
+                and self.origins.home(n) is not None
+                and self.latest[n].pose.position.z
+                <= self.origins.home(n)[2] + self.p["land_height"] + self.p["landed_margin"]
+                for n in job.drones
+            )
             hold, timeout = self.p["landed_time"], self.p["land_timeout"]
         job.since = held_since(job.since, ok, now)
         if held(job.since, now, hold):

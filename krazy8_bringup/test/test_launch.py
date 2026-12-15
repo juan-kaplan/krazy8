@@ -15,7 +15,10 @@ from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDesc
 
 BRINGUP = Path(__file__).parent.parent
 LAUNCH = BRINGUP / "launch"
-OURS = ("krazy8_control", "krazy8_bringup")  # everything the sim adds is krazy8_sim or crazyflie_sim; RViz is not compared
+OURS = (
+    "krazy8_control",
+    "krazy8_bringup",
+)  # everything the sim adds is krazy8_sim or crazyflie_sim; RViz is not compared
 
 
 class FakeNode(Action):
@@ -27,14 +30,16 @@ class FakeNode(Action):
         self.kwargs = kwargs
 
 
-
 @pytest.fixture
 def launch(monkeypatch):
     real_share = ament_packages.get_package_share_directory
     monkeypatch.setattr(launch_ros.actions, "Node", FakeNode)
     monkeypatch.setattr(event_handlers, "OnProcessExit", lambda **kwargs: None)  # its target must be a real process
-    monkeypatch.setattr(ament_packages, "get_package_share_directory",
-                        lambda name: str(BRINGUP) if name == "krazy8_bringup" else real_share(name))
+    monkeypatch.setattr(
+        ament_packages,
+        "get_package_share_directory",
+        lambda name: str(BRINGUP) if name == "krazy8_bringup" else real_share(name),
+    )
 
     def run(file, **arguments):
         """The nodes of ours that `file` starts: {executable: merged parameters}."""
@@ -46,6 +51,7 @@ def launch(monkeypatch):
         context.launch_configurations.update(arguments)
         expand(module.generate_launch_description().entities, context)
         return {n.executable: merged(n.parameters) for n in FakeNode.started if n.package in OURS}
+
     return run
 
 
@@ -58,7 +64,13 @@ def expand(entities, context):
             FakeNode.started.append(entity)
         elif isinstance(entity, IncludeLaunchDescription):
             sub = LaunchContext()
-            text = lambda x: x if isinstance(x, str) else x.perform(context) if hasattr(x, 'perform') else perform_substitutions(context, x)  # noqa: E731
+            text = lambda x: (
+                x
+                if isinstance(x, str)
+                else x.perform(context)
+                if hasattr(x, "perform")
+                else perform_substitutions(context, x)
+            )  # noqa: E731
             sub.launch_configurations.update({text(k): text(v) for k, v in entity.launch_arguments})
             expand(entity.launch_description_source.get_launch_description(context).entities, sub)
         elif isinstance(entity, GroupAction):
@@ -80,15 +92,28 @@ def merged(parameters):
 def test_sim_runs_the_lab_nodes_with_the_same_parameters(launch):
     sim = launch("sim.launch.py", levels="1,2", scenario="cross", rviz="false")
     real = launch("real.launch.py", levels="1,2", lab="none", rviz="false", use_sim_time="true", drones="", goal="")
-    assert set(real) == {"planner_node", "follower_node", "commander_node", "mission_node", "safety_node",
-                         "world_view_node", "window_relay"}
+    assert set(real) == {
+        "planner_node",
+        "follower_node",
+        "commander_node",
+        "mission_node",
+        "safety_node",
+        "world_view_node",
+        "window_relay",
+    }
     assert sim == real
-    assert real["window_relay"]["window_topic"] == "/krazy8/window" and real["window_relay"]["window_body"] == "Ventana1"
-    assert real["planner_node"]["window_topic"] == real["window_relay"]["window_topic"]  # the consumers read the relay's topic
+    assert (
+        real["window_relay"]["window_topic"] == "/krazy8/window" and real["window_relay"]["window_body"] == "Ventana1"
+    )
+    assert (
+        real["planner_node"]["window_topic"] == real["window_relay"]["window_topic"]
+    )  # the consumers read the relay's topic
 
 
 def test_the_lab_example_reads_the_window_from_our_relay(launch):
-    real = launch("real.launch.py", levels="1", rviz="false", lab=str(BRINGUP / "config" / "lab.example"), drones="", goal="")
+    real = launch(
+        "real.launch.py", levels="1", rviz="false", lab=str(BRINGUP / "config" / "lab.example"), drones="", goal=""
+    )
     assert real["window_relay"]["window_topic"] == real["safety_node"]["window_topic"] == "/krazy8/window"
     assert real["window_relay"]["poses_topic"] == "/poses"
 
@@ -104,9 +129,13 @@ def test_real_is_on_wall_time_by_default(launch):
 
 
 def test_lab_overlay_reaches_safety_and_world_view(launch):
-    lab = yaml.safe_load((BRINGUP / "config" / "lab.example" / "planner.yaml").read_text())["planner_node"]["ros__parameters"]
+    lab = yaml.safe_load((BRINGUP / "config" / "lab.example" / "planner.yaml").read_text())["planner_node"][
+        "ros__parameters"
+    ]
     assert lab["window_radius"] == 0.2286
-    real = launch("real.launch.py", levels="1", rviz="false", lab=str(BRINGUP / "config" / "lab.example"), drones="", goal="")
+    real = launch(
+        "real.launch.py", levels="1", rviz="false", lab=str(BRINGUP / "config" / "lab.example"), drones="", goal=""
+    )
     for node in ("planner_node", "safety_node", "world_view_node"):
         assert real[node]["window_radius"] == 0.2286 and real[node]["window_normal_axis"] == "x"
     assert real["mission_node"]["next_level_wait"] == 0.0

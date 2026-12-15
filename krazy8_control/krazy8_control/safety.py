@@ -23,7 +23,9 @@ def under(values, limit):
 def wall_hit(points, window, half_thickness, window_radius, drone_radius, margin):
     """A drone's body touches the wall: the gap from its centre to the wall's solid (the slab minus the window
     opening; negative inside it) is below drone_radius - margin."""
-    gap = np.maximum(np.abs(signed_distance(points, window)) - half_thickness, window_radius - radial_distance(points, window))
+    gap = np.maximum(
+        np.abs(signed_distance(points, window)) - half_thickness, window_radius - radial_distance(points, window)
+    )
     return under(gap, drone_radius - margin)
 
 
@@ -54,4 +56,4 @@ def tracking_error(points, setpoints, max_error):
 def tilt(quats, max_tilt):
     """A drone's body z axis is more than `max_tilt` from the world z axis; `quats` are x, y, z, w."""
     x, y = quats[:, 0], quats[:, 1]
-    return over(np.arccos(np.clip(1 - 2 * (x ** 2 + y ** 2), -1, 1)), max_tilt)
+    return over(np.arccos(np.clip(1 - 2 * (x**2 + y**2), -1, 1)), max_tilt)

@@ -27,7 +27,11 @@ def goal_from_click(click, height, frame_id):
     goal = PoseStamped()
     goal.header.stamp = click.header.stamp
     goal.header.frame_id = frame_id
-    goal.pose.position.x, goal.pose.position.y, goal.pose.position.z = click.pose.position.x, click.pose.position.y, height
+    goal.pose.position.x, goal.pose.position.y, goal.pose.position.z = (
+        click.pose.position.x,
+        click.pose.position.y,
+        height,
+    )
     goal.pose.orientation.w = 1.0
     return goal
 
@@ -42,21 +46,29 @@ class GoalClickNode(Node):
         value = lambda name: self.get_parameter(name).value  # noqa: E731
         self.height, self.frame_id = value("goal_height"), value("frame_id")
         self.state = "IDLE"  # the mission's latest state
-        latched = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE,
-                             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+        )
         self.pub = self.create_publisher(PoseStamped, value("goal_topic"), latched)
-        self.create_subscription(MissionStatus, "/krazy8/mission_status", lambda msg: setattr(self, "state", msg.state),
-                                 latched)
+        self.create_subscription(
+            MissionStatus, "/krazy8/mission_status", lambda msg: setattr(self, "state", msg.state), latched
+        )
         self.create_subscription(PoseStamped, value("click_topic"), self.on_click, 10)
         self.next_level = self.create_client(Trigger, "/krazy8/next_level")
-        self.get_logger().info(f"goal from a click on {value('click_topic')} (z {self.height} m), out on {value('goal_topic')}")
+        self.get_logger().info(
+            f"goal from a click on {value('click_topic')} (z {self.height} m), out on {value('goal_topic')}"
+        )
 
     def on_click(self, click):
         x, y = click.pose.position.x, click.pose.position.y
         if self.state not in WAITING:
-            self.get_logger().warning(f"click ({x:.2f}, {y:.2f}) ignored: the mission is {self.state}, not waiting for a goal")
+            self.get_logger().warning(
+                f"click ({x:.2f}, {y:.2f}) ignored: the mission is {self.state}, not waiting for a goal"
+            )
             return
-        self.pub.publish(goal_from_click(click, self.height, self.frame_id))  # before the call: the planner plans from it
+        self.pub.publish(
+            goal_from_click(click, self.height, self.frame_id)
+        )  # before the call: the planner plans from it
         self.get_logger().info(f"goal ({x:.2f}, {y:.2f}, {self.height:.2f}) from a click: starting the level")
         self.next_level.call_async(Trigger.Request()).add_done_callback(self.on_answer)
 

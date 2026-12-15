@@ -34,8 +34,13 @@ class FakeServer(Node):
         super().__init__("fake_server")
         self.calls, group = [], ReentrantCallbackGroup()
         self.safety_event_on_arm = safety_event_on_arm  # a manual landing (as the lab sheet's) the moment cf1 is armed
-        self.safety = self.create_publisher(SafetyEvent, "/krazy8/safety_event", QoSProfile(
-            depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+        self.safety = self.create_publisher(
+            SafetyEvent,
+            "/krazy8/safety_event",
+            QoSProfile(
+                depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
+            ),
+        )
         for n in DRONES:
             self.create_service(Takeoff, f"/{n}/takeoff", self.recorder("takeoff", n), callback_group=group)
             if arm:
@@ -49,6 +54,7 @@ class FakeServer(Node):
             if not answers:
                 time.sleep(2.0)  # longer than arm_timeout
             return response
+
         return callback
 
 
@@ -60,10 +66,21 @@ def fly(tmp_path):
 
     def run(arm, server, arm_settle=0.1):
         params = tmp_path / "commander_test.yaml"
-        params.write_text(f"commander_node:\n  ros__parameters:\n    arm: {str(arm).lower()}\n"
-                          f"    arm_timeout: 0.5\n    arm_settle: {arm_settle}\n    takeoff_height: 0.52\n")
-        rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
-                         str(CONFIG / "commander.yaml"), "--params-file", str(params)])
+        params.write_text(
+            f"commander_node:\n  ros__parameters:\n    arm: {str(arm).lower()}\n"
+            f"    arm_timeout: 0.5\n    arm_settle: {arm_settle}\n    takeoff_height: 0.52\n"
+        )
+        rclpy.init(
+            args=[
+                "--ros-args",
+                "--params-file",
+                str(CONFIG / "common.yaml"),
+                "--params-file",
+                str(CONFIG / "commander.yaml"),
+                "--params-file",
+                str(params),
+            ]
+        )
         node = FakeServer(**server)
         commander = CommanderNode()
         executor = MultiThreadedExecutor()
@@ -127,8 +144,17 @@ def test_a_safety_event_while_arming_stops_the_takeoff(fly):
 def commander(tmp_path):
     params = tmp_path / "commander_test.yaml"
     params.write_text("commander_node:\n  ros__parameters:\n    arm: true\n    takeoff_height: 0.52\n")
-    rclpy.init(args=["--ros-args", "--params-file", str(CONFIG / "common.yaml"), "--params-file",
-                     str(CONFIG / "commander.yaml"), "--params-file", str(params)])
+    rclpy.init(
+        args=[
+            "--ros-args",
+            "--params-file",
+            str(CONFIG / "common.yaml"),
+            "--params-file",
+            str(CONFIG / "commander.yaml"),
+            "--params-file",
+            str(params),
+        ]
+    )
     node = CommanderNode()
     yield node
     node.destroy_node()

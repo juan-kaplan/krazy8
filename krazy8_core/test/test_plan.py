@@ -35,8 +35,21 @@ def test_plan_starts_at_starts_and_ends_above_origins(mission, params, n):
 def test_labels_follow_the_legs(mission, params):
     plan, _, _ = build(mission, params, 3)
     order = [plan.label[0]] + [b for a, b in zip(plan.label, plan.label[1:]) if a != b]
-    assert order == ["assemble", "formation", "morph", "cross", "morph", "formation", "hold", "formation", "morph",
-                     "cross", "morph", "formation", "disassemble"]
+    assert order == [
+        "assemble",
+        "formation",
+        "morph",
+        "cross",
+        "morph",
+        "formation",
+        "hold",
+        "formation",
+        "morph",
+        "cross",
+        "morph",
+        "formation",
+        "disassemble",
+    ]
 
 
 def test_same_side_plan_never_crosses_the_wall(mission, params):
@@ -81,7 +94,9 @@ def test_no_drone_moves_backwards_to_join_the_line(mission, params, n):
     window = mission[0]
     inbound = np.nonzero(plan.label == "cross")[0][0]
     morph = (plan.label == "morph") & (np.arange(len(plan.t)) < inbound)
-    along = plan.vel[:, morph] @ -window.normal * np.sign(plan.pos[0, 0] @ window.normal - window.center @ window.normal)
+    along = (
+        plan.vel[:, morph] @ -window.normal * np.sign(plan.pos[0, 0] @ window.normal - window.center @ window.normal)
+    )
     assert along.min() > -1e-3
 
 
@@ -90,7 +105,7 @@ def test_plan_is_smooth_and_only_stops_at_the_hold(mission, params):
     speed = np.linalg.norm(plan.vel, axis=2).max(axis=0)
     hold = np.nonzero(plan.label == "hold")[0]
     settled = 0.5 / params.plan_dt  # samples to leave the start and approach the hold
-    between = speed[int(settled):hold[0] - int(settled)]
+    between = speed[int(settled) : hold[0] - int(settled)]
     assert between.min() > 0.05  # never at rest between assemble and the hold
     assert np.abs(np.diff(plan.acc, axis=1)).max() < params.max_accel * 0.2  # no jumps in acceleration
 
@@ -113,6 +128,6 @@ def test_goal_too_close_to_a_wall_for_the_formation_is_refused(mission, params):
 def test_arrival_slowdown_brakes_gently_and_costs_little_time(mission, params):
     slow, fast = (build(mission, replace(params, arrival_slowdown=s), 3)[0] for s in (params.arrival_slowdown, 1.0))
     hold = lambda plan: np.flatnonzero(plan.label == "hold")[0]  # noqa: E731
-    brake = lambda plan: np.linalg.norm(plan.acc[:, hold(plan) - 100:hold(plan)], axis=2).max()  # noqa: E731  last 2 s
+    brake = lambda plan: np.linalg.norm(plan.acc[:, hold(plan) - 100 : hold(plan)], axis=2).max()  # noqa: E731  last 2 s
     assert brake(slow) < 0.7 * brake(fast)
     assert slow.t[hold(slow)] < 1.2 * fast.t[hold(fast)]
