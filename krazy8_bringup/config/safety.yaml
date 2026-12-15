@@ -12,9 +12,9 @@ safety_node:
     check_tilt: true
     wall_margin: 0.0            # the body touches the wall when its gap is below drone_radius - this
     room_margin: 0.10           # centre this far outside the room box: the origins are on its edge, with mocap noise
-    pose_timeout: 0.2           # the assignment: no pose for more than this
-    min_separation: 0.15        # the assignment (same value as the planner's)
-    max_tracking_error: 0.30    # B4's flights reached 0.109 m
-    max_tilt: 0.70              # B4's flights reached 0.42 rad (24 deg); the firmware is far from stable at 40 deg
+    pose_timeout: 0.2           # a mission rule: no pose for more than this
+    min_separation: 0.15        # a mission rule (same value as the planner's)
+    max_tracking_error: 0.30    # simulated flights reached 0.109 m
+    max_tilt: 0.70              # simulated flights reached 0.42 rad (24 deg); the firmware is far from stable at 40 deg
     commander_timeout: 1.0      # no commander state for this long while a drone flies: land the drones ourselves (it publishes at 10 Hz)
     tilt_debounce: 0.1          # s over max_tilt before it fires: the lab's mocap glitches the attitude for 0.05 s (samples of 160 degrees)

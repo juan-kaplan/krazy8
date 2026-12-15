@@ -1,4 +1,4 @@
-# B1's example mission: the goal is on the other side of the wall, so the group goes through the window.
+# Example mission: the goal is on the other side of the wall, so the group goes through the window.
 scenario_node:
   ros__parameters:
     publish_rate: 10.0
