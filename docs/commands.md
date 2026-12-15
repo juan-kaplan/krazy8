@@ -248,7 +248,7 @@ cfg=$(ros2 pkg prefix krazy8_bringup)/share/krazy8_bringup/config; ros2 run kraz
 Start it before a `check:=false` sim launch: `hold FAIL ... longest stay within 0.001 m of the goal`, every other rule
 `PASS`, `REQUIREMENTS: FAIL`, exit 1.
 
-The manual landing (the teacher's), while our nodes run:
+The manual landing (the supervisor's), while our nodes run:
 
 ```bash
 ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local
@@ -258,7 +258,7 @@ milliseconds), every drone goes `EMERGENCY` (`safety: manual landing`), the miss
 commander to subscribe (`-w 1`), stays 2 s for any late subscriber, then exits and leaves nothing behind: a later launch
 gets no stale event. Before takeoff and after landing the commander ignores it.
 
-If our nodes are dead or hung, the teacher uses **the lab's own landing or emergency stop**. Last resort only, the two
+If our nodes are dead or hung, use **the lab's own landing or emergency stop**. Last resort only, the two
 raw calls (the commander's values: `remain_valid_millisecs` 100, land at the drone's home z + `land_height` 0.0 over
 `land_duration` 2 s; the home z is in the log's `start / home` line, about 0.05-0.075 in the lab, 0.0 in the sim):
 

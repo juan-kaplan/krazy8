@@ -1,7 +1,7 @@
 # Lab slot: commands in order (Jazzy laptop)
 
 Longer version of the README's "Fly it in the lab". Every other command (sim, tests, watching a run):
-[`commands.md`](commands.md). Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only with a teacher.
+[`commands.md`](commands.md). Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only with a supervisor.
 The lab's network details (domain, addresses, the Fast DDS profile file) are given by the lab and are never in this repo; the README says how to make the profile.
 
 ## Once, before the slot (no lab needed)
@@ -105,7 +105,7 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ```
    Our commander stops streaming and lands every flying drone (notify, then land, in milliseconds); every drone goes
    `EMERGENCY` and the mission ends `ABORTED`. The command exits after 2 s and leaves nothing behind for a later launch.
-   If our nodes are dead or hung, the teacher uses **the lab's own landing or emergency stop**. Keep the lab's
+   If our nodes are dead or hung, use **the lab's own landing or emergency stop**. Keep the lab's
    emergency stop in reach the whole flight. Last resort only, the two raw calls, in this order (`height`: the drone's
    home z from the log's `start / home` line; 0.06 here is an example):
    ```bash
