@@ -8,6 +8,33 @@ the parameters live in [`krazy8_bringup/config/`](../krazy8_bringup/config). All
 Conventions used below: "best effort" and "reliable" are QoS reliability; "transient local" is a latched topic.
 `poses_topic` is the lab's mocap stream, `NamedPoseArray` (best effort) with a body per drone named like it.
 
+## Who talks to whom
+
+The complete list of connections, one row per node, as the code creates them (`create_publisher`, `create_subscription`,
+`create_client`, `create_service`, `ActionClient`, `ActionServer`). The pictures in [`diagrams/`](diagrams) draw the
+same thing in pieces. `poses` is `/poses`, `window` is `/krazy8/window`, `goal` is `/goal/pose` (the `poses_topic`,
+`window_topic` and `goal_topic` parameters of `common.yaml`); `K` stands for `/krazy8/`.
+
+| Node (executable) | Publishes | Subscribes | Calls (client) | Serves |
+|---|---|---|---|---|
+| `mission_node` | `K mission_status`, `K mission_heartbeat` | `poses`, `K commander_state`, `K follower_status` | service `K make_plan`; actions `K set_mode`, `K follow` | service `K next_level` |
+| `planner_node` | `K plan` | `poses`, `window`, `goal` | | service `K make_plan` |
+| `follower_node` | `K setpoints`, `K follower_status` | `poses`, `K plan` | | action `K follow` |
+| `commander_node` | `/<cf>/cmd_full_state`, `K commander_state` | `poses`, `K setpoints`, `K safety_event`, `K mission_heartbeat` | services `/<cf>/takeoff`, `land`, `notify_setpoints_stop`, `arm` (with `arm`) | action `K set_mode` |
+| `safety_node` | `K safety_event` | `poses`, `window`, `K setpoints`, `K commander_state` | services `/<cf>/land`, `notify_setpoints_stop` (only if the commander is gone) | |
+| `world_view_node` | `K world_markers` | `poses`, `window`, `goal`, `K plan`, `K commander_state`, `K mission_status` | | |
+| `window_relay` | `window` | `poses` | | |
+| `goal_node` (lab) | `goal` | | | |
+| `goal_click_node` (`goal:=rviz`) | `goal` | `/goal_pose` (RViz), `K mission_status` | service `K next_level` | |
+| `rviz2` | `/goal_pose` (2D Goal Pose tool) | `K world_markers`, `/tf` | | |
+| `scenario_node` (sim) | `K sim_window`, `goal` (and `poses`, `window` with `plan.launch.py`) | `K mission_status` | | |
+| `sim_pose_node` (sim) | `poses` | `K sim_window`, `/tf` | | |
+| `requirements_checker` (sim) | | `poses`, `window`, `goal`, `K mission_status`, `K safety_event`, `K commander_state`, `K plan`, `K follower_status` | | |
+| `crazyflie_server` (sim, from `crazyflie_sim`) | `/tf` | `/<cf>/cmd_full_state` | | services `/<cf>/takeoff`, `land`, `notify_setpoints_stop`, `arm` |
+
+In the lab the lab's own mocap publishes `/poses` and Crazyswarm2's server takes the place of `crazyflie_server`; neither
+is ours. [`diagrams/list_edges.py`](diagrams/list_edges.py) prints the calls found in the code, to check this table.
+
 ## commander (`krazy8_control/commander_node.py`)
 
 The only node that talks to the drones. It keeps each drone's mode and takes off, streams to and lands them on

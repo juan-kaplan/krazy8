@@ -9,7 +9,13 @@
 One to three [Crazyflie](https://www.bitcraze.io/products/crazyflie-2-1/) drones fly a round trip in formation,
 crossing a virtual wall through a window.
 
-![Three drones crossing the window: top view and side view](docs/plan.gif)
+<p align="center">
+  <img src="docs/sim-top.webp" width="49%" alt="Level 3 in the simulator, seen from above: three drones cross the window in the wall">
+  <img src="docs/sim-side.webp" width="49%" alt="The same flight seen from the side">
+</p>
+
+<sub>Level 3 (three drones) in the simulator, in RViz: top view and side view of the same run, sped up 4x (the simulator
+runs at about 0.27x real time here, so this is close to real time).</sub>
 
 ## What it does
 
@@ -396,83 +402,36 @@ Format before every commit, and keep a formatting change in a commit of its own.
 
 ## Layout
 
-What exists today. **Reading the chart:** a box is a node, a rounded shape is a topic. An arrow *into* a topic is a
-publisher, an arrow *out of* it is a subscriber; a dashed arrow is a service or action call (caller to server). Nodes with
-a dashed border run only in the sim; in the lab the lab's own mocap and Crazyswarm2 server take their place. `rviz2` is
-the 14th executable the launch files start (the 13 others are drawn). The mission is the top-level state machine and
-never talks to the drones; the commander is the only node that does, and it forwards the follower's setpoints only while
-the drones are STREAMING; the safety node only reads, apart from the backup landing when the commander is gone. Each node
-is described in [`docs/nodes.md`](docs/nodes.md).
+Krazy-8 is one controller that runs against one of two environments: the lab (real Crazyflies, the mocap and
+Crazyswarm2's server) or the simulator (a simulated server, a scenario that gives the window and the goal, and a
+requirements checker). The controller's nodes are the same in both; only what is on the other side of `/poses` and
+`/cfN/...` changes.
 
-```mermaid
-flowchart LR
-    classDef sim stroke-dasharray: 5 3
-    classDef topic fill:#eef,stroke:#669
+![Overview: the controller on the left, the lab and the simulator on the right](docs/diagrams/overview.svg)
 
-    SC[scenario_node]:::sim
-    SP[sim_pose_node]:::sim
-    SRV["crazyflie_server (sim) / lab's Crazyswarm2 server"]:::sim
-    CHK[requirements_checker]:::sim
-    MC[lab mocap]
-    WR[window_relay]
-    GN["goal_node (lab) / goal_click_node (goal:=rviz)"]
-    P[planner_node]
-    M[mission_node]
-    F[follower_node]
-    CMD[commander_node]
-    SAF[safety_node]
-    WV[world_view_node]
-    RV[rviz2]
+In the pictures a box is a node and an oval is a topic: an arrow into an oval is a publisher, an arrow out of it is a
+subscriber. A dashed arrow is a service or an action (caller to server). Green is the lab, orange the simulator.
 
-    T_POSES(["/poses (NamedPoseArray)"]):::topic
-    T_SIMWIN(["/krazy8/sim_window"]):::topic
-    T_WIN(["/krazy8/window"]):::topic
-    T_GOAL(["/goal/pose"]):::topic
-    T_CLICK(["/goal_pose"]):::topic
-    T_PLAN(["/krazy8/plan"]):::topic
-    T_SP(["/krazy8/setpoints"]):::topic
-    T_FS(["/krazy8/follower_status"]):::topic
-    T_CS(["/krazy8/commander_state"]):::topic
-    T_MS(["/krazy8/mission_status"]):::topic
-    T_HB(["/krazy8/mission_heartbeat"]):::topic
-    T_SE(["/krazy8/safety_event"]):::topic
-    T_MK(["/krazy8/world_markers"]):::topic
-    T_TF(["/tf"]):::topic
-    T_CF(["/cfN/cmd_full_state"]):::topic
+**Inputs.** Where `/poses`, the window and the goal come from.
 
-    SRV --> T_TF --> SP
-    SC --> T_SIMWIN --> SP
-    SP --> T_POSES
-    MC --> T_POSES
-    T_POSES --> WR & P & M & F & CMD & SAF & WV & CHK
-    WR --> T_WIN
-    T_WIN --> P & SAF & WV & CHK
-    SC --> T_GOAL
-    GN --> T_GOAL
-    T_GOAL --> P & WV & CHK
-    RV --> T_CLICK --> GN
-    P --> T_PLAN
-    T_PLAN --> F & WV & CHK
-    F --> T_SP
-    T_SP --> CMD & SAF
-    F --> T_FS
-    T_FS --> M & CHK
-    CMD --> T_CS
-    T_CS --> M & SAF & WV & CHK
-    M --> T_MS
-    T_MS --> SC & GN & WV & CHK
-    M --> T_HB --> CMD
-    SAF --> T_SE
-    T_SE --> CMD & CHK
-    WV --> T_MK --> RV
-    CMD --> T_CF --> SRV
+![Inputs](docs/diagrams/inputs.svg)
 
-    M -.->|"service make_plan"| P
-    M -.->|"action set_mode"| CMD
-    M -.->|"action follow"| F
-    GN -.->|"service next_level"| M
-    CMD -.->|"services /cfN/arm, takeoff, land, notify_setpoints_stop"| SRV
-    SAF -.->|"services /cfN/land, notify_setpoints_stop (commander lost)"| SRV
-```
+**One level.** How the mission, planner, follower and commander fly a level, and which actions, services and topics
+they use.
+
+![One level](docs/diagrams/level.svg)
+
+**Safety.** What the safety node watches and what it can do.
+
+![Safety](docs/diagrams/safety.svg)
+
+**Simulator.** The parts that only exist in the simulator.
+
+![Simulator](docs/diagrams/sim.svg)
+
+The complete list of connections, node by node, is the table in [`docs/nodes.md`](docs/nodes.md#who-talks-to-whom), and
+each node is described there. The mission is the top-level state machine and never talks to the drones; the commander
+is the only node that does. The diagrams are Graphviz sources in [`docs/diagrams/`](docs/diagrams); regenerate the SVGs
+with `docs/diagrams/render.sh` (needs `graphviz`).
 
 With `plan.launch.py` (planner only) the scenario also publishes `/poses` itself, with the drones parked.
