@@ -71,7 +71,7 @@ sample.
 
 ## requirements (`krazy8_sim/requirements.py`)
 
-The assignment's rules, computed on what the drones actually flew (measured poses). No ROS. A `Level` is the record of one
+The assignment's rules, computed on what the drones actually flew (measured poses). No ROS. The rules, per level: `room`, `min_height` (outside takeoff and landing), `wall` (inside the wall's slab a drone must be within the window opening; "no crossing needed" when the goal and the origin share a side), `separation`, `formation` (only while the plan's label is `formation` or `hold`), `downwash`, `hold` (2 s at the goal), `way_back` (0.50 m above the origin), `landing` (on the origin), `pose_gap`, `safety_event` (no safety event or EMERGENCY), and the level reaching its end. Every limit is in `krazy8_bringup/config/checker.yaml`, with where it comes from; the CSV goes to `out_dir` (default `~/.ros/krazy8_checks/`; `use_sim_time: false` for a run without `/clock`). A `Level` is the record of one
 level of the mission; `check_level` gives one `Result` per rule. The rules never use `krazy8_core.checks` (the planner's
 own checks): a bug there must not hide itself in the verdict. Verdicts: PASS, FAIL, N/A (the rule does not apply, e.g.
 formation with one drone). A rule that needs data the run lacks (home, window, goal) FAILS: a missing input is never a

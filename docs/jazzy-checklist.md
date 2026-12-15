@@ -34,7 +34,7 @@ Anything that fails is a finding: note the command and the output. The numbers i
    cd src/krazy8
    PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup krazy8_sim
    ```
-   Works: all pass (97 on Humble at B9). Not checked on Jazzy: `pytest<8` against Jazzy's `launch_testing` plugin.
+   Works: all pass (156 on Humble now). Not checked on Jazzy: `pytest<8` against Jazzy's `launch_testing` plugin.
 5. **One sim run** (`ROS_DOMAIN_ID` of your choice, a free one):
    ```bash
    export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1
