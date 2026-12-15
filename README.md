@@ -229,6 +229,42 @@ Every value has a comment with its source or "to confirm". If your own `config/l
 `window_topic:` that points at another group's topic, delete that line: the default `/krazy8/window` is ours. The merged planner values also reach the safety node and
 the world view.
 
+**Making the Fast DDS profile.** The lab's mocap is only reachable through the laptop's wired adapter, and Fast DDS also
+tries every other interface (wifi, virtual ones), so the profile limits DDS to the wired adapter plus loopback. Make it
+once per network lease and keep it **outside the repo** (for example in your home folder); it holds this laptop's own IP.
+
+1. Find the wired adapter's address: `ip -4 addr`. It is the adapter on the lab's cable, not wifi; its `inet` line is the
+   address, without the `/prefix`. Write it down as `<laptop-wired-ip>`.
+2. Write the file (a skeleton: replace the placeholder, nothing else is lab specific):
+   ```xml
+   <?xml version="1.0" encoding="UTF-8" ?>
+   <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+     <transport_descriptors>
+       <transport_descriptor>
+         <transport_id>udp_wired</transport_id>
+         <type>UDPv4</type>
+         <interfaceWhiteList>
+           <address><laptop-wired-ip></address>
+           <address>127.0.0.1</address>
+         </interfaceWhiteList>
+       </transport_descriptor>
+     </transport_descriptors>
+     <participant profile_name="participant_profile" is_default_profile="true">
+       <rtps>
+         <useBuiltinTransports>false</useBuiltinTransports>
+         <userTransports>
+           <transport_id>udp_wired</transport_id>
+         </userTransports>
+       </rtps>
+     </participant>
+   </profiles>
+   ```
+3. In each new terminal: `export FASTRTPS_DEFAULT_PROFILES_FILE=<path of the file>` (with the lab's domain, and
+   `RMW_IMPLEMENTATION` unset, or the file is not read).
+4. Check it works, with the lab's mocap running: `ros2 topic hz /poses` shows about 120 Hz. Nothing (or `no new messages`)
+   means the wrong address in the file, the wrong domain, or the lab's server is off. If the laptop gets a new address
+   (a new network lease), edit the file first, then open new terminals.
+
 **At the slot:**
 
 1. Environment, in a **new terminal** for each terminal of the slot, never one used for the sim (Humble here; on Juan's
@@ -360,40 +396,83 @@ Format before every commit, and keep a formatting change in a commit of its own.
 
 ## Layout
 
-What exists today (the mission is the top-level state machine and never talks to the drones; the commander is the
-only node that does, and it forwards the follower's setpoints only while the drones are STREAMING; the safety node
-only reads, apart from the backup landing when the commander is gone):
+What exists today. **Reading the chart:** a box is a node, a rounded shape is a topic. An arrow *into* a topic is a
+publisher, an arrow *out of* it is a subscriber; a dashed arrow is a service or action call (caller to server). Nodes with
+a dashed border run only in the sim; in the lab the lab's own mocap and Crazyswarm2 server take their place. `rviz2` is
+the 14th executable the launch files start (the 13 others are drawn). The mission is the top-level state machine and
+never talks to the drones; the commander is the only node that does, and it forwards the follower's setpoints only while
+the drones are STREAMING; the safety node only reads, apart from the backup landing when the commander is gone. Each node
+is described in [`docs/nodes.md`](docs/nodes.md).
 
 ```mermaid
 flowchart LR
-    SC[scenario_node] -->|"/goal/pose"| P[planner_node]
-    SC -->|"/krazy8/sim_window"| SP
-    SP -->|"/poses (with the body Ventana1)"| WR[window_relay]
-    WR -->|/krazy8/window| P
-    SIM[crazyflie_sim server] -->|TF world to cfN| SP[sim_pose_node]
-    SP -->|/poses| P
-    SP -->|/poses| CMD[commander_node]
-    SP -->|/poses| M[mission_node]
-    SP -->|/poses| WV[world_view_node]
-    WR -->|/krazy8/window| WV
-    M -->|"service /krazy8/make_plan"| P
-    P -->|"/krazy8/plan (latched)"| WV
-    P -->|"/krazy8/plan (latched)"| F
-    M -->|"action /krazy8/set_mode"| CMD
-    M -->|"action /krazy8/follow"| F[follower_node]
-    F -->|"/krazy8/follower_status (latched)"| M
-    SP -->|/poses| F
-    F -->|/krazy8/setpoints| CMD
-    M -->|/krazy8/mission_heartbeat| CMD
-    CMD -->|"/krazy8/commander_state (latched)"| M
-    CMD -->|"services /cfN/takeoff, /cfN/land, /cfN/notify_setpoints_stop"| SIM
-    CMD -->|"/cfN/cmd_full_state (while STREAMING)"| SIM
-    WV -->|/krazy8/world_markers| RV[RViz]
-    SP -->|/poses| SAF[safety_node]
-    WR -->|/krazy8/window| SAF
-    F -->|/krazy8/setpoints| SAF
-    CMD -->|"/krazy8/commander_state (latched)"| SAF
-    CMD -->|"/krazy8/commander_state (latched)"| WV
-    SAF -->|"/krazy8/safety_event (latched)"| CMD
-    SAF -.->|"services /cfN/land, /cfN/notify_setpoints_stop (commander lost)"| SIM
+    classDef sim stroke-dasharray: 5 3
+    classDef topic fill:#eef,stroke:#669
+
+    SC[scenario_node]:::sim
+    SP[sim_pose_node]:::sim
+    SRV["crazyflie_server (sim) / lab's Crazyswarm2 server"]:::sim
+    CHK[requirements_checker]:::sim
+    MC[lab mocap]
+    WR[window_relay]
+    GN["goal_node (lab) / goal_click_node (goal:=rviz)"]
+    P[planner_node]
+    M[mission_node]
+    F[follower_node]
+    CMD[commander_node]
+    SAF[safety_node]
+    WV[world_view_node]
+    RV[rviz2]
+
+    T_POSES(["/poses (NamedPoseArray)"]):::topic
+    T_SIMWIN(["/krazy8/sim_window"]):::topic
+    T_WIN(["/krazy8/window"]):::topic
+    T_GOAL(["/goal/pose"]):::topic
+    T_CLICK(["/goal_pose"]):::topic
+    T_PLAN(["/krazy8/plan"]):::topic
+    T_SP(["/krazy8/setpoints"]):::topic
+    T_FS(["/krazy8/follower_status"]):::topic
+    T_CS(["/krazy8/commander_state"]):::topic
+    T_MS(["/krazy8/mission_status"]):::topic
+    T_HB(["/krazy8/mission_heartbeat"]):::topic
+    T_SE(["/krazy8/safety_event"]):::topic
+    T_MK(["/krazy8/world_markers"]):::topic
+    T_TF(["/tf"]):::topic
+    T_CF(["/cfN/cmd_full_state"]):::topic
+
+    SRV --> T_TF --> SP
+    SC --> T_SIMWIN --> SP
+    SP --> T_POSES
+    MC --> T_POSES
+    T_POSES --> WR & P & M & F & CMD & SAF & WV & CHK
+    WR --> T_WIN
+    T_WIN --> P & SAF & WV & CHK
+    SC --> T_GOAL
+    GN --> T_GOAL
+    T_GOAL --> P & WV & CHK
+    RV --> T_CLICK --> GN
+    P --> T_PLAN
+    T_PLAN --> F & WV & CHK
+    F --> T_SP
+    T_SP --> CMD & SAF
+    F --> T_FS
+    T_FS --> M & CHK
+    CMD --> T_CS
+    T_CS --> M & SAF & WV & CHK
+    M --> T_MS
+    T_MS --> SC & GN & WV & CHK
+    M --> T_HB --> CMD
+    SAF --> T_SE
+    T_SE --> CMD & CHK
+    WV --> T_MK --> RV
+    CMD --> T_CF --> SRV
+
+    M -.->|"service make_plan"| P
+    M -.->|"action set_mode"| CMD
+    M -.->|"action follow"| F
+    GN -.->|"service next_level"| M
+    CMD -.->|"services /cfN/arm, takeoff, land, notify_setpoints_stop"| SRV
+    SAF -.->|"services /cfN/land, notify_setpoints_stop (commander lost)"| SRV
 ```
+
+With `plan.launch.py` (planner only) the scenario also publishes `/poses` itself, with the drones parked.
