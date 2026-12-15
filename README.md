@@ -329,6 +329,19 @@ ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.
 | [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window and goal as poses), the mocap publisher (TF to the lab's `/poses`, a `NamedPoseArray`) and the requirements checker. |
 | [`krazy8_bringup`](krazy8_bringup) | Launch files, the configs the nodes run with, and the goal nodes (`goal_node`: a fixed goal; `goal_click_node`: the goal clicked in RViz). |
 
+## Development
+
+One formatter for every `.py` file: [ruff](https://docs.astral.sh/ruff/) (`ruff format`, line length 120, settings in
+[`pyproject.toml`](pyproject.toml)). It is a dev tool, not a runtime dependency: install it in the workspace venv
+(`source scripts/env.sh`, then `python -m pip install ruff`). From `src/krazy8`:
+
+```bash
+python -m ruff format .          # format everything
+python -m ruff format --check .  # only check (exit 1 if a file would change)
+```
+
+Format before every commit, and keep a formatting change in a commit of its own.
+
 ## Configuration
 
 - The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
