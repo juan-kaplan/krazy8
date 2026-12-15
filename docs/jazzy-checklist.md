@@ -14,7 +14,7 @@ Anything that fails is a finding: note the command and the output. The numbers i
 2. **Python environment and sim patch** (as in the README's Quick start):
    ```bash
    uv venv --python /usr/bin/python3 --system-site-packages .venv
-   uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig "setuptools>=64" "transforms3d>=0.4.2"
+   uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
    src/krazy8/scripts/apply_sim_patch.sh
    touch src/deps/crazyflie-firmware/COLCON_IGNORE
    (source .venv/bin/activate && export PYTHONNOUSERSITE=1 && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
