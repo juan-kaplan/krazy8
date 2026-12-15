@@ -1,5 +1,4 @@
-"""GoalClickNode in-process: a click sets the goal (z = goal_height) and calls /krazy8/next_level only while the mission
-waits for a goal (WAIT_GOAL, BETWEEN); at any other time it is ignored. Needs the sourced ROS environment."""
+"""GoalClickNode in-process (docs/tests.md)."""
 
 import pytest
 

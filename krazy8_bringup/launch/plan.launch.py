@@ -1,6 +1,4 @@
-"""Planner-only run: the scenario (window, goal and, here, the mocap poses of the parked drones) and the planner for the first
-`level` drones; no drone flies. Ask for plans by hand (README, Quick start). Arguments: level:=1|2|3, scenario:=cross|
-same_side|moving."""
+"""Planner-only run: the scenario and the planner, no drone flies (docs/nodes.md)."""
 
 from pathlib import Path
 

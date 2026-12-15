@@ -1,8 +1,4 @@
-"""Every value of the assignment and every tuning value, in one dataclass.
-
-Lengths in metres, times in seconds, angles in radians, frame: world (Motive), z up.
-There are no defaults here: config/example.yaml is the one place the values live.
-"""
+"""Every value of the assignment and every tuning value, in one dataclass (docs/core.md)."""
 
 from dataclasses import dataclass, fields
 

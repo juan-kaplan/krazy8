@@ -1,35 +1,4 @@
-"""Mission: the top-level state machine. It never talks to the drones: it asks the planner for a plan, the commander
-for modes and the follower for flights. It flies the `levels` in a row; level N flies the first N drones of
-drone_names (the others stay on the floor, never asked for anything). States: IDLE (waiting for the clock, the poses,
-the planner, the commander and the follower) -> PLANNING (make_plan with empty starts, only to check the plan: a refused plan is ABORTED and
-nobody takes off) -> TAKEOFF -> REPLAN (make_plan again from the measured hover points, so the first setpoint is
-where the drones are; refused: ABORTED) -> STREAM (wait for the follower to be READY with the new plan, then ask the
-commander for STREAM) -> OUTBOUND -> HOLD -> RETURN (one Follow goal each) -> LAND -> BETWEEN (the drones are on the
-floor and the window may move; the next level starts after next_level_wait s, or, whatever the wait, when someone
-calls /krazy8/next_level) -> PLANNING of the next level, and DONE after the last one. The plan of each level is made
-when the level starts, with the window where it is then. ABORTED when an action fails or the commander reports
-EMERGENCY (the next level never starts); after a failure in the air it asks for a landing. ABORTED and DONE are final:
-the answer of a request that was still out then (the goal an emergency cut short) is ignored.
-With wait_for_goal (goal:=rviz, someone clicks the goal in RViz): IDLE, once ready, goes to WAIT_GOAL instead of
-PLANNING; /krazy8/next_level starts the level there as in BETWEEN; BETWEEN never starts the next level by itself
-(next_level_wait is not used); a refused PLANNING goes back to WAIT_GOAL (the reasons are logged, nobody took off). A
-refused REPLAN is ABORTED as always.
-
-Topic /krazy8/mission_status (krazy8_msgs/MissionStatus, reliable, transient local): on every state change, with the
-level (in BETWEEN and WAIT_GOAL the next one) and its drones. Service /krazy8/next_level (std_srvs/Trigger): in
-BETWEEN (and WAIT_GOAL) it starts the next level, otherwise it is refused.
-
-Topic /krazy8/mission_heartbeat (std_msgs/Empty): every 1 / heartbeat_rate s, the whole time.
-Topics in: poses_topic (NamedPoseArray, best effort; the latest position of each drone is kept),
-/krazy8/commander_state (krazy8_msgs/CommanderState), /krazy8/follower_status (krazy8_msgs/FollowerStatus).
-Service called: /krazy8/make_plan (krazy8_msgs/Plan). Actions called: /krazy8/set_mode (krazy8_msgs/SetMode) and
-/krazy8/follow (krazy8_msgs/Follow).
-Parameters: drone_names, poses_topic, levels (the levels to fly, in order, each the
-number of drones), next_level_wait (s in BETWEEN before the next level starts by itself; 0: wait for the service),
-heartbeat_rate (Hz), tick_rate (Hz, the state machine), ready_timeout (s, how long STREAM waits for the follower),
-wait_for_goal (default false; real.launch.py sets it with goal:=rviz). Times are in node (sim) time; the node waits
-for /clock because its timers run on it.
-"""
+"""Mission: the top-level state machine of the levels (docs/nodes.md)."""
 
 import time
 import rclpy

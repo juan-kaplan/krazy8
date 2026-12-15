@@ -1,14 +1,4 @@
-"""Our nodes only, for the lab (and for the sim, which includes this file): planner, follower, commander, mission, safety,
-world view, RViz and, when a goal is given, goal_node (or, with goal:=rviz, goal_click_node). No sim server, no
-scenario, no mocap publisher.
-Arguments: levels:=1,2,3 (the levels to fly, in order; level N flies the first N drones), drones:=cf2,cf5 (the drones that
-fly, in order; default: drone_names of the config), lab:=<folder>|none (overlays of the config files: a file there named like
-one in config/ (planner.yaml, common.yaml...) is applied after it; default: the installed lab.example; none: no overlay),
-goal:=x,y,z (starts goal_node; or set goal in the lab's goal.yaml), goal:=rviz (the mission waits in WAIT_GOAL and a
-click on RViz's 2D Goal Pose sets the goal and starts the level: goal_click_node, goal_click.yaml; needs rviz:=true),
-relay:=true|false (default true: window_relay makes window_topic from the window_body of /poses; false only to point
-window_topic at another source for a test), arm:=true|false (the commander arms each takeoff's drones first; default: `arm`
-of the config, false in commander.yaml, true in lab.example), rviz:=true|false, use_sim_time:=false."""
+"""Our nodes only, for the lab and for the sim (docs/nodes.md lists the arguments)."""
 
 from pathlib import Path
 

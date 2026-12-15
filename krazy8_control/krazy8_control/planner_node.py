@@ -1,21 +1,4 @@
-"""Planner: builds and checks the whole mission plan when asked, and publishes it only if every rule holds.
-
-Inputs (header.frame_id ignored, the latest of each is kept): the window pose T_v and the goal (geometry_msgs/PoseStamped;
-the window best effort, the goal both volatile and transient local, so a publisher that sends it once also matches)
-and the drones' poses on poses_topic (NamedPoseArray, best effort). A drone has two points (krazy8_control.origin), both
-its own steady pose on the floor (the mean of origin_window s in which it moved less than origin_max_motion, below
-origin_max_height; there is no origin topic): home, the first of the launch (the plan returns to it and lands there),
-and start, the latest (the plan starts above it). A start farther than home_max_offset (m, horizontal) from home
-refuses the plan. Both are logged at each plan.
-Service /krazy8/make_plan (krazy8_msgs/Plan): plans for the request's drone_names (each one of ours; the origins
-and the order of the plan). ok=true plus the plan_id when the plan passed; ok=false plus one line per reason
-otherwise (nothing is published then): an unknown drone, a missing pose, a window pose that arrived more than
-window_max_age ago (the window may move between levels, so a stale one is never used) or a rule that fails. The window
-centre and rotation of each plan are logged.
-Topic /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local): the last accepted plan.
-Parameters: every field of krazy8_core.params.Params; drone_names (every drone the planner knows); window_topic;
-window_max_age (s, node time); home_max_offset; goal_topic; poses_topic; origin_window, origin_max_motion, origin_max_height.
-"""
+"""Planner: builds and checks the mission plan when asked (docs/nodes.md)."""
 
 from dataclasses import fields
 

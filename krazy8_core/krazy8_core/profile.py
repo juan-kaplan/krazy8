@@ -1,10 +1,4 @@
-"""Minimum-jerk timing of a straight leg.
-
-A leg moves a drone by a shift d: p(t) = p0 + s(tau) d with tau = (t - t0) / T clipped to [0, 1] and
-s = 10 tau^3 - 15 tau^4 + 6 tau^5. It starts and ends with zero velocity and acceleration; the peak speed is
-1.875 L / T and the peak acceleration 10/sqrt(3) L / T^2 (L = |d|). Legs are added (see plan.py), so overlapping
-legs give a motion that does not stop between them.
-"""
+"""Minimum-jerk timing of a straight leg (docs/core.md)."""
 
 import numpy as np
 

@@ -1,28 +1,4 @@
-"""Safety: watches every flight and asks for an emergency landing when something goes wrong. It only reads; the
-commander lands the drones, except when the commander itself is gone (below).
-
-Only the drones the commander has in HIGH_LEVEL or STREAMING are checked (the ones in a level; the parked ones may sit
-outside the mocap view): separation is between flying drones only, pose_lost only for flying drones.
-Topics in: poses_topic (NamedPoseArray) and window_topic (PoseStamped), both best effort, /krazy8/setpoints
-(krazy8_msgs/Setpoints), /krazy8/commander_state (krazy8_msgs/CommanderState, reliable, transient local).
-Topic /krazy8/safety_event (krazy8_msgs/SafetyEvent, reliable, transient local): the first trigger that fires, once per
-flight; the commander lands every drone. Triggers (safety.py), each with a check_* flag: wall (a drone's body touches the
-wall), room (a drone's centre outside the room), pose_lost (no pose from a drone for pose_timeout), separation (two
-drones closer than min_separation), tracking (a drone farther than max_tracking_error from its latest setpoint, only
-while STREAMING) and tilt (a drone tilted more than max_tilt). Armed only while a drone is HIGH_LEVEL or STREAMING.
-Commander lost: no commander state for commander_timeout while the last one had a drone flying. As a last resort,
-once, this node calls /<name>/land (land_height, land_duration) on every drone and, if they were streaming,
-/<name>/notify_setpoints_stop (remain_valid_millisecs): the commander's order. Without it a hovering drone would
-never land and a streaming one would fall when the firmware cuts the motors.
-Services called: /<name>/land and /<name>/notify_setpoints_stop (crazyflie_interfaces).
-Parameters: drone_names, poses_topic, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
-window_normal_axis, min_normal_horizontal (the planner's values), check_rate, check_wall, check_room, check_pose_lost,
-check_separation, check_tracking, check_tilt, wall_margin, room_margin, pose_timeout, min_separation,
-max_tracking_error, max_tilt, tilt_debounce (s over max_tilt before it fires), commander_timeout, origin_window,
-origin_max_motion, origin_max_height (the origin of a drone, as the commander takes it: where it lands), land_height,
-land_duration, remain_valid_millisecs, notify_wait (the commander's).
-All times are in node (sim) time.
-"""
+"""Safety: watches every flight and asks for an emergency landing (docs/nodes.md)."""
 
 import time
 import numpy as np

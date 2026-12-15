@@ -1,13 +1,4 @@
-"""Goal click (goal:=rviz): RViz's 2D Goal Pose sets OBJETIVO and starts the level. real.launch.py starts it instead of
-goal_node and sets the mission's wait_for_goal.
-
-A click (geometry_msgs/PoseStamped on click_topic, RViz's /goal_pose) counts only while the mission waits for a goal
-(WAIT_GOAL before a level, or BETWEEN): the goal (x, y of the click, z = goal_height, orientation identity: the arrow's
-direction is ignored) goes out on goal_topic (reliable, transient local, like goal_node), then /krazy8/next_level is
-called. At any other time the click is ignored with a log line, so the goal of a level that is planning or flying never
-changes (the planner plans twice per level from its latest goal).
-Topic in: /krazy8/mission_status (krazy8_msgs/MissionStatus, reliable, transient local).
-Parameters: goal_topic, click_topic, goal_height (m), frame_id."""
+"""Goal click (goal:=rviz): RViz's 2D Goal Pose sets OBJETIVO and starts the level (docs/nodes.md)."""
 
 import time
 import rclpy

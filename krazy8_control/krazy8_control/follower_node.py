@@ -1,25 +1,4 @@
-"""Follower: streams the plan to the commander as full-state setpoints and flies it one segment at a time.
-
-Topic /krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local) in: the plan to fly. It is accepted when its
-drone_names are some of ours and its labels hold one run of hold_label; the plan then rests at its first sample and
-the drones of the plan are the ones followed and streamed (the others are ignored).
-Topics in: poses_topic (motion_capture_tracking_interfaces/NamedPoseArray, best effort), a body per drone named like it.
-Topic /krazy8/setpoints (krazy8_msgs/Setpoints): every 1 / stream_rate s the whole time it has a plan: the reference
-at plan time tau. Between Follow goals tau does not move and the velocity and acceleration are zero, so the drones
-are held at rest at the end of the last segment (the plan is at rest there).
-Topic /krazy8/follower_status (krazy8_msgs/FollowerStatus, reliable, transient local): on a new plan and every
-1 / status_rate s.
-Action /krazy8/follow (krazy8_msgs/Follow, feedback every 1 / status_rate s): OUTBOUND (up to the first hold sample),
-HOLD (the hold samples) and RETURN (the rest), asked in that order for the plan it holds. A goal moves tau from the
-segment's first sample to its last at the clock rate s, and succeeds when every drone has been within
-arrive_tolerance of the last sample for arrive_time. It fails after the segment's nominal duration + arrive_timeout, or if the plan changes.
-Clock: one tau for all drones. A drone's lag is tau minus the plan time of the sample nearest to its measured
-position, searched search_window s around tau. s falls from 1 at lag_start to min_rate at lag_full (the largest lag),
-changes by at most rate_slew per second, and the streamed velocity and acceleration are scaled to match (follow.py).
-Parameters: drone_names, poses_topic, frame_id (of the setpoints), hold_label, stream_rate, status_rate (Hz),
-search_window, lag_start, lag_full, arrive_time, arrive_timeout (s), min_rate, rate_slew (1/s), arrive_tolerance (m).
-All times are in node (sim) time. The action runs in its own thread; the stream timer moves the goal on.
-"""
+"""Follower: streams the plan as full-state setpoints, one segment at a time (docs/nodes.md)."""
 
 import gc
 import threading
@@ -105,7 +84,7 @@ class FollowerNode(Node):
             goal_callback=self.on_goal,
             cancel_callback=lambda _: CancelResponse.REJECT,
             callback_group=ReentrantCallbackGroup(),
-        )  # execute blocks; the timer must run
+        )  # execute awaits, so the timer keeps running
         self.tick_at, self.tick_took, self.gc_at, self.gc_took = None, 0.0, 0.0, 0.0  # tick timing (lab try 9)
         gc.callbacks.append(self.on_gc)
         self.create_timer(1.0 / self.p["stream_rate"], self.on_tick)

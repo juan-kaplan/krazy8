@@ -1,6 +1,4 @@
-"""The safety node's maths, with no ROS: one function per trigger. Each takes arrays (one row per drone) and returns
-None when it is quiet, or (indices of the drones involved, worst value, limit) when it fires. Lengths in m, angles in
-rad, times in s."""
+"""The safety node's maths, with no ROS: one function per trigger (docs/nodes.md)."""
 
 import itertools
 

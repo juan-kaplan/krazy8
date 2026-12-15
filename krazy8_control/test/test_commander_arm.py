@@ -1,8 +1,4 @@
-"""CommanderNode's takeoff with `arm`, in-process against a fake Crazyswarm2 server node (real /<name>/arm and
-/<name>/takeoff services that record each call): with arm the level's drones are armed, and only then take off; a
-missing arm service or one that never answers refuses the takeoff and calls no takeoff; without arm nothing is armed; a
-safety event during the arm wait (the drones still IDLE) ends the takeoff in EMERGENCY and calls no takeoff; an
-emergency while the takeoff holds the lock waits for it and lands its drones. Needs the sourced ROS environment."""
+"""CommanderNode's takeoff with `arm`, against a fake Crazyswarm2 server (docs/tests.md)."""
 
 import threading
 import time

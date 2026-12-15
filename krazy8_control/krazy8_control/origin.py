@@ -1,7 +1,4 @@
-"""ORIGEN of each drone, taken from its own pose on the floor (the lab has no origin topic; a parked drone's pose is
-steady to 0.1 mm). Two points per drone: `home`, the first steady pose of the launch (every return and landing go
-there), and `start`, the latest steady pose on the floor (the pad a drone takes off from; a landing a few cm off
-moves it). No ROS here."""
+"""ORIGEN of each drone from its own steady pose on the floor, no ROS (docs/nodes.md)."""
 
 import numpy as np
 

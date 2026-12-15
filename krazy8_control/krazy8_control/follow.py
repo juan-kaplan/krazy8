@@ -1,5 +1,4 @@
-"""The follower's maths, with no ROS: where the plan's segments are, how far behind the plan a drone is, how the
-shared clock slows down for it, and what to stream when the clock is not at its nominal rate."""
+"""The follower's maths, with no ROS (docs/nodes.md)."""
 
 import numpy as np
 

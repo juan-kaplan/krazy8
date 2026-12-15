@@ -1,11 +1,4 @@
-"""Sim pose (sim only): the sim server publishes TF only, this turns it into the lab's mocap topic: one NamedPoseArray
-with a body per drone, named like it, plus the window as the body window_body (the lab's `Ventana1`), taken from
-sim_window_topic (PoseStamped, the scenario's window; window_relay then makes window_topic from /poses, as in the lab).
-
-Topic poses_topic (motion_capture_tracking_interfaces/NamedPoseArray, best effort, volatile, every 1 / pose_rate s;
-frame_id poses_frame) out. TF in: world_frame -> each drone name.
-Parameters: drone_names, poses_topic, poses_frame, world_frame, pose_rate (Hz), window_body, sim_window_topic.
-"""
+"""Sim pose (sim only): turns the sim's TF into the lab's mocap topic (docs/nodes.md)."""
 
 import rclpy
 from geometry_msgs.msg import PoseStamped

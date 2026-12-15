@@ -1,22 +1,4 @@
-"""World view: draws the room, the wall with its window, the plan and the drones as RViz markers. It reads only the
-shared topics, so it works the same in the sim and in the lab.
-
-Inputs: window_topic (PoseStamped) and poses_topic (NamedPoseArray), both best effort; the latest of each is kept,
-/krazy8/plan (krazy8_msgs/Trajectory, reliable, transient local), /krazy8/commander_state (krazy8_msgs/CommanderState,
-reliable, transient local): while any drone is EMERGENCY the reason is shown as a big text above the room,
-goal_topic (PoseStamped, reliable, volatile and transient local, like the planner): the goal as a sphere,
-/krazy8/mission_status (krazy8_msgs/MissionStatus, reliable, transient local): the state and level as a text above the
-room ("click 2D Goal Pose" in WAIT_GOAL). On the floor, where a goal may go (x, y): the room minus room_margin, and for
-a level of 2 or 3 drones (the mission's level) the smaller box that leaves room for its formation (krazy8_core
-formation slots); the planner has the last word.
-Topic /krazy8/world_markers (visualization_msgs/MarkerArray), every 1 / publish_rate s. The wall is drawn across
-the room's projection on the wall plane (not clipped to the room when the wall is rotated).
-Parameters: drone_names, poses_topic, window_topic, room_min, room_max, wall_thickness, window_radius, drone_radius,
-window_normal_axis, min_normal_horizontal, room_margin, formation_side, formation_yaw (the planner's values), goal_topic, frame_id, publish_rate, room_color, wall_color,
-window_color (r, g, b, a), emergency_color (r, g, b, a), emergency_text_position, emergency_text_height (m), emergency_text_width (characters per line), wall_segments, line_width, plan_labels, plan_colors (r, g, b per label), drone_colors
-(r, g, b per drone), drone_alpha, goal_color, goal_size (m, sphere diameter), area_color (r, g, b, a), status_color,
-status_text_position, status_text_height (m).
-"""
+"""World view: the room, wall, plan and drones as RViz markers (docs/nodes.md)."""
 
 import time
 import itertools

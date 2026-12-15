@@ -1,7 +1,4 @@
-"""Animate the example plan as a GIF: top view (wall, window, drones, trails) and a side view (x-z).
-
-python3 tools/animate_plan.py OUT.gif [N] [params.yaml] [mission.yaml]
-"""
+"""Animate the example plan as a GIF (usage in docs/core.md)."""
 
 import sys
 from pathlib import Path

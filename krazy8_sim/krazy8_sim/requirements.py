@@ -1,10 +1,4 @@
-"""The assignment's rules, computed on what the drones actually flew (measured poses). No ROS here.
-
-A `Level` is the record of one level of the mission; `check_level` gives one `Result` per rule. The rules never use
-krazy8_core.checks (the planner's own checks): a bug there must not hide itself in the verdict. Verdicts: PASS, FAIL,
-N/A (the rule does not apply, e.g. formation with one drone). A rule that needs data the run lacks (home, window, goal)
-FAILS: a missing input is never a pass.
-"""
+"""The assignment's rules, computed on what the drones actually flew (docs/core.md)."""
 
 import csv
 from dataclasses import dataclass, field

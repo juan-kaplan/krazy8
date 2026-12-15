@@ -1,27 +1,4 @@
-"""The whole mission as sampled trajectories, one per drone.
-
-Frame: world, z up. A flight is a list of legs, each a shift of every drone (minimum jerk, profile.py). A leg starts
-when the previous one has `leg_overlap` of the shorter of the two legs' times left, so the drones do not stop
-between legs: a drone's position is its start plus the sum of its legs' progress, which keeps position, velocity and
-acceleration continuous. The drones are at rest only at the start, during the hold and at the end.
-
-    assemble -> [formation -> morph -> cross -> morph -> formation] -> hold -> [same back] -> disassemble
-
-The bracket is only there when the group centre starts and ends on different sides of the wall: the group goes to
-a point on the window axis, runs along the axis while each drone moves to its place in the line (`morph`), crosses
-through the window centre as a line to the other side, and dissolves the line the same way. The line is formed at
-the approach point, `approach_distance` from the wall plane (the group centre; the lead drone is `line_spacing`
-ahead of it). Without a crossing the bracket is a single `formation` leg.
-
-A sample is labelled `formation` only while the shape is settled: after every shape-changing leg so far has
-finished and before the next one starts. Otherwise it has the label of the latest shape-changing leg started.
-
-Velocity and acceleration are np.gradient of the sampled positions (np.gradient is central, so the plan is
-self-consistent at its own sample rate, which is what the checks and the follower see).
-
-Assumptions (the course does not say): the goal is one point for the whole group, which holds at goal + slots;
-the group is on one side of the wall (judged by its centroid).
-"""
+"""The whole mission as sampled trajectories, one per drone (docs/core.md)."""
 
 from dataclasses import dataclass
 from itertools import permutations

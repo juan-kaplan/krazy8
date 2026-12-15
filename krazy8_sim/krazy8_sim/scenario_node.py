@@ -1,17 +1,4 @@
-"""Scenario (sim only): publishes the window pose and the goal, as the lab will (the lab has no origin topic: a drone's
-origin is its own pose on the floor). The window moves between levels: it is the window of the level in the latest /krazy8/mission_status (level 1 before the first
-status), so it changes while the drones are on the floor, never during a level.
-
-Topics (geometry_msgs/PoseStamped, every 1 / publish_rate s; header.frame_id left empty, the frame is the world
-frame): window_topic (reliable, volatile, like the lab's mocap body), goal_topic (reliable, transient local: a goal
-is given once). With publish_poses (planner-only launch, no sim server) it also parks the drones: poses_topic
-(motion_capture_tracking_interfaces/NamedPoseArray, best effort), one body per drone at start_positions.
-Topic /krazy8/mission_status (krazy8_msgs/MissionStatus, reliable, transient local) in.
-Parameters: drone_names, window_topic, goal_topic, publish_rate (Hz), window_centers (flat: x, y, z of
-the window of each level; a level past the last one uses the last), window_quats (flat: x, y, z, w of each level),
-start_positions (flat: x, y, z where each drone is placed, in the order of drone_names; the launch files put the sim
-drones there; more drones than drone_names are ignored), goal (x, y, z), publish_poses, poses_topic.
-"""
+"""Scenario (sim only): publishes the window pose and the goal (docs/nodes.md)."""
 
 import rclpy
 from geometry_msgs.msg import PoseStamped

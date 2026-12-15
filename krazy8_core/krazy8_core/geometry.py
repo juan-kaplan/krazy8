@@ -1,10 +1,4 @@
-"""The window and the wall it is in.
-
-The window pose (translation + quaternion x, y, z, w, world frame) gives the centre and a rotation. The wall
-normal is the column of that rotation named by `window_normal_axis`. The wall plane goes through the centre
-perpendicular to the normal; the window axis is the line through the centre along the normal. Functions take
-points of shape (..., 3).
-"""
+"""The window and the wall it is in (docs/core.md)."""
 
 from dataclasses import dataclass
 

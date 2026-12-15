@@ -1,5 +1,4 @@
-"""PlannerNode in-process with a fake /poses, window and goal: the plan starts above the drone's latest still pose
-(start) and returns to its first one (home); a drone moved by hand is refused. Needs the sourced ROS environment."""
+"""PlannerNode with a fake /poses: start above the latest still pose, home the first (docs/tests.md)."""
 
 import threading
 import time

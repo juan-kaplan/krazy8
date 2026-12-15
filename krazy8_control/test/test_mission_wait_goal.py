@@ -1,7 +1,4 @@
-"""MissionNode in-process with wait_for_goal (goal:=rviz), driven by hand (no planner, commander or follower): it waits in
-WAIT_GOAL, /krazy8/next_level starts the level there, a refused plan goes back to WAIT_GOAL (and stays ABORTED without
-wait_for_goal), BETWEEN does not start the next level by itself. Also: ABORTED is final, the late answer of a request
-that an emergency cut short changes nothing. Needs the sourced ROS environment."""
+"""MissionNode with wait_for_goal, driven by hand (docs/tests.md)."""
 
 from pathlib import Path
 from types import SimpleNamespace

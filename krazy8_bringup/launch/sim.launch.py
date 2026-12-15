@@ -1,13 +1,4 @@
-"""The whole sim flight: Crazyswarm2's sim server, the scenario and the mocap pose publisher, plus our nodes, which
-real.launch.py starts (the same ones the lab runs, on the sim's clock, with no lab overlay and the scenario's goal).
-Every drone of common.yaml exists; the mission flies the levels in a row, level N with the first N drones.
-Arguments: levels:=1,2,3 (the levels to fly, in order; a single one such as 2 flies just that), scenario:=moving|cross|
-same_side (moving: the window moves between levels), rviz:=true|false, check:=true|false (default true: start the
-requirements checker, krazy8_sim.requirements_checker, with the sim), goal:=rviz (the scenario's goal is not used: the
-mission waits for a click on RViz's 2D Goal Pose, as real.launch.py goal:=rviz; the scenario's window and starts stay).
-With the checker, the launch ends by itself when the mission is DONE or ABORTED and the checker has printed its table:
-the last line of `ros2 launch` is "REQUIREMENTS: PASS" or "REQUIREMENTS: FAIL" with the checker's exit code (0 only if every
-rule passed in every level; 1 also if the launch was stopped before the end). The launch's own exit code stays 0."""
+"""The whole sim flight: Crazyswarm2's sim server, the scenario, the checker and our nodes (docs/nodes.md)."""
 
 import atexit
 from pathlib import Path

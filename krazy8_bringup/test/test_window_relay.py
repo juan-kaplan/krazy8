@@ -1,5 +1,4 @@
-"""WindowRelay in-process: the clock, the publisher and the logger are replaced, so each case is a list of calls.
-Needs the sourced ROS environment."""
+"""WindowRelay in-process, with the clock, publisher and logger replaced (docs/tests.md)."""
 
 import pytest
 

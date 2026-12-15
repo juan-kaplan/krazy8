@@ -1,8 +1,4 @@
-"""Every rule of the assignment, checked on every sample of a plan.
-
-check_plan never raises and never repairs: it returns the violations and the caller rejects the plan.
-A rule that fails on several samples gives one violation: the worst sample.
-"""
+"""Every rule of the assignment, checked on every sample of a plan (docs/core.md)."""
 
 from dataclasses import dataclass
 from itertools import combinations

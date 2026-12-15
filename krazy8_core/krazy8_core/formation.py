@@ -1,15 +1,4 @@
-"""Where each drone sits around the group centre, and how the formation turns into the line for the window.
-
-Offsets are in the world frame (they do not turn with the direction of travel); the formation only turns by
-`formation_yaw`. One drone: a point. Two: a pair `formation_side` apart. Three: an equilateral triangle. All
-slots are at the same height, so no drone is below another.
-
-Through the window the drones fly in a line along the horizontal part of the wall normal, `line_spacing` apart,
-the drone furthest along the direction of travel first (nearest the window). Each drone goes from its slot to its
-place in the line on a straight minimum-jerk leg, so the offsets interpolate linearly. Ordering the line by the
-triangle's own projection keeps every pair's distance above a*b / sqrt(a^2 + b^2) on the way (a, b: the pair's
-distance in triangle and in line).
-"""
+"""Where each drone sits around the group centre, and the line for the window (docs/core.md)."""
 
 import numpy as np
 

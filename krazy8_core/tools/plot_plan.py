@@ -1,10 +1,4 @@
-"""Build the example plan, print its rule checks and write two PNGs.
-
-    python3 tools/plot_plan.py OUT_DIR [N] [params.yaml] [mission.yaml]
-
-N drones (default 3), the first N origins of the mission file. Writes OUT_DIR/plan_3d.png and
-OUT_DIR/plan_time.png.
-"""
+"""Build the example plan, print its rule checks and write two PNGs (usage in docs/core.md)."""
 
 import sys
 from itertools import combinations

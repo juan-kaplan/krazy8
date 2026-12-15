@@ -1,14 +1,4 @@
-"""Window relay (lab and sim): takes the window from the lab's own mocap stream, so no other group's node is needed. It
-subscribes to poses_topic (NamedPoseArray, best effort), picks the body named window_body and republishes its pose as a
-PoseStamped on window_topic (best effort; header frame frame_id, stamp of the mocap message). Every node that needs the
-window reads window_topic.
-
-Diagnosis (the node's main use at the lab), checked every check_period s:
-- window_body missing from /poses for more than missing_timeout s: one warning with the body names it does see, again only
-  when those names change; an info line when the body is back.
-- /poses itself silent for more than poses_timeout s (or never seen since the start): one warning, an info line when it is back.
-Parameters: poses_topic, window_topic, window_body, frame_id, missing_timeout (s), poses_timeout (s), check_period (s).
-"""
+"""Window relay (lab and sim): republishes the window body of /poses as a PoseStamped (docs/nodes.md)."""
 
 import time
 

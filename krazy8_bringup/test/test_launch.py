@@ -1,5 +1,4 @@
-"""real.launch.py and sim.launch.py start the same krazy8 nodes with the same parameters, and the lab overlay reaches
-the safety node and the world view. Node is replaced by a recorder, so nothing starts."""
+"""real.launch.py and sim.launch.py start the same nodes with the same parameters (docs/tests.md)."""
 
 import importlib.util
 from pathlib import Path
