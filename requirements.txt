@@ -2,3 +2,5 @@
 rowan
 numpy<2
 pytest<8
+setuptools>=64   # the system's 59 cannot build the firmware bindings
+transforms3d>=0.4.2   # the system's 0.3 uses np.float, gone in numpy 1.26

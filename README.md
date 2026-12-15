@@ -7,7 +7,8 @@
 # Krazy-8
 
 One to three [Crazyflie](https://www.bitcraze.io/products/crazyflie-2-1/) drones fly a round trip in formation,
-crossing a virtual wall through a window.
+crossing a virtual wall through a window. ROS 2 (Humble and Jazzy), Python, a planner that checks every sample of the
+plan, a follower that streams it, and a safety node that lands everything when a rule is broken.
 
 <p align="center">
   <img src="docs/sim-top.webp" width="49%" alt="Level 3 in the simulator, seen from above: three drones cross the window in the wall">
@@ -17,46 +18,281 @@ crossing a virtual wall through a window.
 <sub>Level 3 (three drones) in the simulator, in RViz: top view and side view of the same run, sped up 4x (the simulator
 runs at about 0.27x real time here, so this is close to real time).</sub>
 
+Start here: [set it up](#set-up-from-scratch), [try it in the simulator](#try-it-in-the-simulator),
+[fly it in the lab](#fly-it-in-the-lab), [how it works](#how-it-works).
+
 ## What it does
 
-The mission, for 1, 2 or 3 drones: take off, fly to a goal, hover for 2 s, fly back and land where they started. If the
-goal is on the other side of a virtual wall, the only way across is a round window in it.
+The mission, for 1, 2 or 3 drones: take off to 0.50 m above the start, fly to a goal, hover for 2 s, fly back to 0.50 m
+above the start and land on it. If the goal is on the other side of a virtual wall, the only way across is a round
+window in it. With 2 or 3 drones they fly in formation, except for takeoff, landing and the window crossing.
 
-The planner builds the whole plan offline and checks every sample of it against these rules:
-
-- **Formation:** with 2 or 3 drones, neighbours stay in a distance band (0.25 to 0.30 m) while flying together; the
-  formation is dropped for takeoff, landing and the window crossing (the drones cross in a line).
-- **Window:** the line passes through the window along its axis and keeps clear of the wall plane everywhere else.
-- **Height:** never below 0.50 m once airborne.
-- **Room:** every drone stays inside the 4 x 4 x 2 m room.
-- **Separation:** drones never get closer than 0.15 m, and no drone flies directly under another (downwash).
-
-A plan that breaks any rule is rejected with a readable reason and nothing is published.
+The planner builds the whole plan offline and checks every sample of it against the rules (room, height, wall and
+window, formation, separation, downwash). A plan that breaks a rule is rejected with a readable reason and nothing is
+published. A separate requirements checker then judges what the drones really flew, not the plan.
 
 ## Status
 
-| Part | State |
+| Where | State |
 | --- | --- |
-| Plan generation and rule checks | Works. 48 unit tests, 0 violations for 1, 2 and 3 drones. |
-| Plot and GIF tools | Work. |
-| Planner node (`/krazy8/make_plan`, `/krazy8/plan`) | Works, run with the scenario node. |
-| Scenario node (window and goal as poses; the drones' origins are their own start poses) | Works. |
-| Simulated takeoff and landing | Works: `sim.launch.py` flies 1 to 3 drones in Crazyswarm2's sim (hover about 2 mm off the target). |
-| Commander (takeoff, streaming, land, mission-lost, setpoints-lost and safety landing) | Works. |
-| Mission (plan check, takeoff, replan from the hover points, outbound, hold, return, land) | Works in the sim for 1 to 3 drones. |
-| Levels in a row (level 1, 2, 3 in one launch, the window moving between them) | Works in the sim. |
-| World view in RViz (room, wall, window, plan, drones) | Works. |
-| Trajectory follower (50 Hz full-state setpoints, shared clock that slows for a lagging drone) | Works in the sim. |
-| Safety node (six triggers, red reason in RViz, backup landing if the commander dies) | Works in the sim. |
-| Real flight | Not built yet. |
+| Simulator | Levels 1, 2 and 3 fly to `DONE` and the requirements checker prints `REQUIREMENTS: PASS` (about 7 minutes for the whole activity on a 12-core desktop). |
+| Lab, 14 Dec 2026 | Levels 1, 2 and 3 each flew to `DONE` with real Crazyflies (12 tries in the slot; the flights went well, see the limits). Our nodes only: the lab ran Crazyswarm2 and the mocap. |
+| Ubuntu 22.04, ROS 2 Humble | Developed and tested here: 156 tests pass. |
+| Ubuntu 24.04, ROS 2 Jazzy | Built and flown in the simulator on 12 Dec (`REQUIREMENTS: PASS`). On that run one timing-sensitive test failed (`test_planner_origins.py`, a wait that is too short, not a planner error). Not re-run since. |
+
+**Known limits**
+
+- **Ctrl-C lands nothing.** It only stops our nodes; a drone in the air then gets no setpoints and the firmware cuts the
+  motors after 2 s. To end a flight early, use the [manual landing](#fly-it-in-the-lab).
+- **The commander logs `armed` when the firmware refuses to arm.** It trusts the answer of the arm service. A drone that
+  was not armed then fails the takeoff by timeout (`takeoff_timeout`, 20 s), with nobody in the air.
+- **The lab flights used `setpoint_timeout` 0.6 s, not the default 0.3 s.** The computer used in the lab was very slow,
+  so the runs had some delay (the setpoint stream stalled on it). The flights themselves went well. The follower was
+  made lighter afterwards (single-threaded); that version was tested in the simulator only, not on real drones yet.
+- The requirements checker runs on the simulator only. The lab is judged by the flights.
+
+## Set up from scratch
+
+Ubuntu 22.04 with ROS 2 Humble (`ros-humble-desktop`), or Ubuntu 24.04 with Jazzy. You also need `git`, `colcon`,
+`vcstool`, [`uv`](https://docs.astral.sh/uv/) and the usual build tools (`build-essential`, `cmake`). We use `~/krazy8_ws`
+as the workspace; any folder works. Every command is run from the workspace root unless it says otherwise.
+
+**1. Clone and get the dependencies** (Crazyswarm2, motion capture tracking and the Crazyflie firmware, pinned in
+`deps.repos`). The import clones the firmware's submodules; it took 2 minutes on a fast connection:
+
+```bash
+mkdir -p ~/krazy8_ws/src/deps && cd ~/krazy8_ws/src
+git clone https://github.com/juan-kaplan/krazy8.git
+cd ~/krazy8_ws
+vcs import --recursive src/deps < src/krazy8/deps.repos
+```
+
+If the firmware's CMSIS submodule fails to clone (`curl 56`), retry inside `src/deps/crazyflie-firmware`:
+
+```bash
+git -c http.version=HTTP/1.1 submodule update --init --depth 1 vendor/CMSIS
+```
+
+**2. Python environment, simulator patch and firmware bindings.** The simulator needs `rowan`, a recent `setuptools` and
+`transforms3d` (the system's copies are too old for numpy 1.26) and the firmware's Python bindings. The venv has system
+site packages so that it sees ROS:
+
+```bash
+uv venv --python /usr/bin/python3 --system-site-packages .venv
+uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
+src/krazy8/scripts/apply_sim_patch.sh
+touch src/deps/crazyflie-firmware/COLCON_IGNORE
+(source .venv/bin/activate && export PYTHONNOUSERSITE=1 && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
+```
+
+The patch fixes the simulator's hover offset, makes its mode switching and landing like the real firmware's, and stops a
+traceback at shutdown (details in [`patches/crazyswarm2-sim.patch`](patches/crazyswarm2-sim.patch)). The script says
+`applied` (or `already applied`).
+
+**3. Build.** In a fresh shell, `scripts/env.sh` loads the one ROS in `/opt/ros`, the venv, the firmware bindings and
+`install/` (once it exists). It does not set `ROS_DOMAIN_ID`:
+
+```bash
+source src/krazy8/scripts/env.sh
+python -m colcon build --packages-up-to krazy8_bringup crazyflie crazyflie_sim
+source src/krazy8/scripts/env.sh
+```
+
+It ends with `Summary: 11 packages finished`.
+
+**4. Run the tests** (about 10 s; the tests that start a node need the sourced environment and the built packages):
+
+```bash
+cd src/krazy8
+PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup krazy8_sim
+cd ../..
+```
+
+It ends with `156 passed`. [`docs/tests.md`](docs/tests.md) says what the longer tests cover.
+
+On Jazzy the steps are the same; the results of our run are in [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md).
+
+## Try it in the simulator
+
+Use a domain of your own for every terminal of the run and keep the run on this computer (Humble:
+`ROS_LOCALHOST_ONLY=1`; Jazzy: `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` instead):
+
+```bash
+source src/krazy8/scripts/env.sh
+export ROS_DOMAIN_ID=67 ROS_LOCALHOST_ONLY=1
+```
+
+**One level, no window on screen** (about 2 minutes). The mission goes `IDLE` through `TAKEOFF`, `OUTBOUND`, `HOLD`,
+`RETURN` and `LAND` to `DONE`, and the last line is `REQUIREMENTS: PASS`:
+
+```bash
+ros2 launch krazy8_bringup sim.launch.py levels:=1 scenario:=cross rviz:=false
+```
+
+**The whole activity** (levels 1, 2 and 3 in a row, the window moving between levels, RViz open, about 7 minutes):
+
+```bash
+ros2 launch krazy8_bringup sim.launch.py
+```
+
+RViz shows the room, the wall with its window, the plan and the drones; a safety stop shows as red text above the room.
+At the very end `crazyflie_server` may print `rcl_shutdown already called` and "process has died": a shutdown race of the
+simulator, after the verdict.
+
+**The requirements check.** `sim.launch.py` starts the checker. It judges the poses the drones really flew, not the
+plan, prints a PASS/FAIL table per level and shuts the launch down. The last line is `REQUIREMENTS: PASS` or
+`REQUIREMENTS: FAIL`. It also writes a CSV to `~/.ros/krazy8_checks/`. The rules are listed in
+[`docs/core.md`](docs/core.md#requirements-krazy8_simrequirementspy); every limit is in
+[`checker.yaml`](krazy8_bringup/config/checker.yaml). `check:=false` leaves it out.
+
+**A goal clicked in RViz,** as in the lab. The mission waits in `WAIT_GOAL` with the drones on the floor. Pick **2D Goal
+Pose** in RViz's toolbar and click inside the green rectangle on the floor; the click starts the level:
+
+```bash
+ros2 launch krazy8_bringup sim.launch.py levels:=1 goal:=rviz
+```
+
+Other options: `levels:=2` or `levels:=1,3`; `scenario:=moving` (default, the window moves between levels), `cross`
+(one window) or `same_side` (no crossing). Every command with what it prints (watching a run, forcing a safety stop,
+plans without flying, plots): [`docs/commands.md`](docs/commands.md).
+
+## Fly it in the lab
+
+Real flights need a supervisor with the lab's emergency stop in reach. The lab runs Crazyswarm2 and the mocap; we run **our nodes only**
+(`real.launch.py`) on our own computer, on the lab's ROS graph. Our nodes read the mocap's `/poses` (`NamedPoseArray`),
+take each drone's origin from its pose on the pad and the window from the body `Ventana1` (`window_relay` republishes it
+as `/krazy8/window`); the goal is clicked in RViz. The full slot, step by step: [`docs/lab-commands.md`](docs/lab-commands.md).
+
+**Before the slot (once).** Copy the lab config template. `config/lab/` is git-ignored, so it is the place for anything
+private; each file overlays the config file of the same name (drones and topics, window radius and normal axis,
+`arm: true`, a manual go between levels). Every value has a comment with its source.
+
+```bash
+cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/config/lab
+```
+
+**The Fast DDS profile.** The mocap is only reachable through the laptop's wired adapter, and Fast DDS also tries every
+other interface, so the profile limits DDS to the wired adapter plus loopback and finds the lab's computers by unicast.
+Keep the file **outside the repo**: it holds this computer's own IP and the lab's. Make it once per network lease:
+
+1. Find the wired adapter's address with `ip -4 addr` (the adapter on the lab's cable; the `inet` address without the
+   `/prefix`). Call it `<laptop-wired-ip>`. The lab gives you the addresses of its own computers that run the ROS 2
+   side; call them `<lab-peer-ip>`.
+2. Write the file, replacing the placeholders (one `<locator>` per lab address):
+   ```xml
+   <?xml version="1.0" encoding="UTF-8" ?>
+   <profiles xmlns="http://www.eprosima.com">
+     <transport_descriptors>
+       <transport_descriptor>
+         <transport_id>udp_wired</transport_id>
+         <type>UDPv4</type>
+         <maxInitialPeersRange>16</maxInitialPeersRange>
+         <interfaceWhiteList>
+           <address><laptop-wired-ip></address>
+           <address>127.0.0.1</address>
+         </interfaceWhiteList>
+       </transport_descriptor>
+     </transport_descriptors>
+     <participant profile_name="participant_profile" is_default_profile="true">
+       <rtps>
+         <userTransports>
+           <transport_id>udp_wired</transport_id>
+         </userTransports>
+         <useBuiltinTransports>false</useBuiltinTransports>
+         <builtin>
+           <initialPeersList>
+             <locator><udpv4><address><lab-peer-ip></address></udpv4></locator>
+           </initialPeersList>
+         </builtin>
+       </rtps>
+     </participant>
+   </profiles>
+   ```
+3. In every new terminal: `export FASTRTPS_DEFAULT_PROFILES_FILE=<path of the file>`, the lab's domain, and
+   `RMW_IMPLEMENTATION` unset (or the file is not read).
+4. With the lab's mocap running, `ros2 topic hz /poses` shows about 120 Hz. Nothing means the wrong address, the wrong
+   domain or the lab's server is off. If the laptop gets a new address, edit the file first, then open new terminals.
+   `useBuiltinTransports` must be `false`: otherwise Fast DDS also opens its built-in transports (shared memory and UDP on
+   every interface) next to ours, and the whitelist does not hold.
+
+**At the slot, in short.** Use new terminals (never ones used for the sim) with `ROS_LOCALHOST_ONLY` and
+`ROS_AUTOMATIC_DISCOVERY_RANGE` unset, the lab's domain and the profile. Check the inputs, then launch and click the goal:
+
+```bash
+ros2 topic hz /poses                 # about 100-120 Hz
+ros2 topic echo --once /krazy8/window
+```
+
+```bash
+ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1 goal:=rviz arm:=true \
+    lab:=$PWD/src/krazy8/krazy8_bringup/config/lab
+```
+
+RViz opens and the mission waits in `WAIT_GOAL`. Click the goal with **2D Goal Pose**; the log shows the window the
+planner read and each drone's `start / home` before the takeoff, so check them against reality. The launch arms each
+level's drones before its takeoff (`arm:=true`); if a drone cannot be armed the takeoff is refused and nobody leaves the
+floor. After `DONE`, Ctrl-C the launch (never while a drone flies).
+
+**Emergency.** The safety node lands every flying drone by itself. To land everything by hand while our nodes run,
+publish a safety event; the commander lands every flying drone and the mission ends `ABORTED`:
+
+```bash
+ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local
+```
+
+If our nodes are dead, use the lab's own landing or emergency stop, and keep it in reach during the whole flight.
+
+## How it works
+
+Krazy-8 is one controller that runs against one of two environments: the lab (real Crazyflies, the mocap and
+Crazyswarm2's server) or the simulator (a simulated server, a scenario that gives the window and the goal, and a
+requirements checker). The controller's nodes are the same in both; only what is on the other side of `/poses` and
+`/cfN/...` changes. In the pictures a box is a node and an oval is a topic: an arrow into an oval is a publisher, an
+arrow out of it is a subscriber. A dashed arrow is a service or an action (caller to server). Green is the lab, orange
+the simulator.
+
+**Overview.** The controller on the left, the lab and the simulator on the right.
+
+![Overview: the controller on the left, the lab and the simulator on the right](docs/diagrams/overview.svg)
+
+**Inputs.** Where `/poses`, the window and the goal come from.
+
+![Inputs](docs/diagrams/inputs.svg)
+
+**One level.** How the mission, planner, follower and commander fly a level, and which actions, services and topics
+they use. The mission is the top-level state machine and never talks to the drones; the commander is the only node that
+does.
+
+![One level](docs/diagrams/level.svg)
+
+**Safety.** What the safety node watches and what it can do.
+
+![Safety](docs/diagrams/safety.svg)
+
+**Simulator.** The parts that only exist in the simulator.
+
+![Simulator](docs/diagrams/sim.svg)
+
+The complete list of connections, node by node, is the table in [`docs/nodes.md`](docs/nodes.md#who-talks-to-whom), and
+each node is described there with its parameters. The pure-Python library (the plan, the geometry, the rule checks) is in
+[`docs/core.md`](docs/core.md). The diagrams are Graphviz sources in [`docs/diagrams/`](docs/diagrams); regenerate the
+SVGs with `docs/diagrams/render.sh` (needs `graphviz`).
+
+| Package | What it is |
+| --- | --- |
+| [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
+| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus`, `CommanderState` and `SafetyEvent` messages. |
+| [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission, safety and world view. |
+| [`krazy8_sim`](krazy8_sim) | Simulator-only nodes: the scenario (window and goal as poses), the mocap publisher (TF to the lab's `/poses`) and the requirements checker. |
+| [`krazy8_bringup`](krazy8_bringup) | Launch files, the configs the nodes run with, `window_relay` and the goal nodes. |
 
 ## Safety
 
 The safety node watches every flight (it is armed while a drone is in `HIGH_LEVEL` or `STREAMING`). The first trigger
 that fires publishes one latched `/krazy8/safety_event` (the trigger, the drones, the value, the limit and a text); the
-commander then stops streaming, lands every drone and goes to `EMERGENCY` with the reason. The safety node and the
-commander log it as an error, and RViz shows it as a red text above the room. There is no replanning in flight, and the
-motors-off `emergency` service is never used. The mission learns about it from the commander's state and goes `ABORTED`.
+commander then stops streaming, lands every drone and goes to `EMERGENCY` with the reason. The reason is logged as an
+error and shown in RViz as red text above the room. There is no replanning in flight, and the motors-off `emergency`
+service is never used. The mission learns about it from the commander's state and goes `ABORTED`.
 
 | Trigger | Fires when | Value in `safety.yaml` |
 | --- | --- | --- |
@@ -70,368 +306,26 @@ motors-off `emergency` service is never used. The mission learns about it from t
 Each one has a `check_*` flag. Minimum height is not a trigger: the planner enforces it. Normal sim flights stay well
 clear of the limits (they reach 0.11 m tracking error and 0.42 rad tilt).
 
+Three more mechanisms live in the commander: no setpoint for `setpoint_timeout` lands the drones (`setpoints_lost`), no
+mission heartbeat for `mission_timeout` lands them (`mission_lost`), and an arm that fails refuses the takeoff.
+
 If the commander itself dies, nothing would land the drones (a hovering one stays up; a streaming one falls when the
 firmware cuts the motors after 2 s without setpoints). So when `/krazy8/commander_state` is silent for
 `commander_timeout` (1 s) while the last state had a drone flying, the safety node calls `/<name>/land` and, after
 streaming, `/<name>/notify_setpoints_stop` on every drone itself, once. It is the one case where the commander is not
 the only node that talks to the drones.
 
-## Requirements
+## Configuration, tests and development
 
-- Ubuntu 22.04 with ROS 2 Humble (tested).
-- Ubuntu 24.04 with ROS 2 Jazzy (tested; the lab's own stack runs Jazzy).
-- Python 3 with numpy. matplotlib, Pillow and PyYAML are only needed by the tools.
-
-## Quick start
-
-Every command we run, sim and lab, one line each: [`docs/commands.md`](docs/commands.md).
-
-Clone into the `src/` folder of a colcon workspace and get the dependencies (Crazyswarm2, motion capture tracking and
-the Crazyflie firmware, pinned in `deps.repos`):
-
-```bash
-mkdir -p ~/krazy8_ws/src/deps && cd ~/krazy8_ws/src
-git clone https://github.com/juan-kaplan/krazy8.git
-cd ~/krazy8_ws
-vcs import --recursive src/deps < src/krazy8/deps.repos   # about 35 minutes
-```
-
-The sim needs a Python environment with system site packages (it has `rowan`; the firmware bindings need `swig`),
-the sim patch and the firmware bindings:
-
-```bash
-uv venv --python /usr/bin/python3 --system-site-packages .venv   # else uv picks its own Python
-uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
-src/krazy8/scripts/apply_sim_patch.sh
-touch src/deps/crazyflie-firmware/COLCON_IGNORE   # the firmware is not a ROS package
-(source .venv/bin/activate && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
-```
-
-If the firmware's CMSIS submodule fails to clone (`curl 56`), retry inside `src/deps/crazyflie-firmware` with
-`git -c http.version=HTTP/1.1 submodule update --init --depth 1 vendor/CMSIS`.
-
-Then, from the workspace root in a fresh shell, load the environment and build. `scripts/env.sh` sources the one ROS installed in `/opt/ros` (Humble or Jazzy),
-the venv, the firmware bindings and `install/` (once it exists), and leaves `ROS_DOMAIN_ID` to you:
-
-```bash
-source src/krazy8/scripts/env.sh
-python -m colcon build --packages-up-to krazy8_bringup crazyflie crazyflie_sim
-source src/krazy8/scripts/env.sh
-```
-
-Run the tests:
-
-```bash
-cd src/krazy8
-PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup krazy8_sim
-```
-
-Fly the whole activity in the sim with one command (add `rviz:=false` to run without the window). The mission flies
-level 1 (cf1), then level 2 (cf1, cf2), then level 3 (cf1, cf2, cf3). Each level is the full mission: check the plan,
-take off, plan again from where the drones hover, fly out through the window, hold 2 s, fly back and land; every
-state change is logged. The sim runs slower than real time, so the three levels take a long while. Ctrl-C stops
-everything:
-
-```bash
-ros2 launch krazy8_bringup sim.launch.py
-```
-
-`levels:=2` flies level 2 alone, `levels:=1,3` skips level 2. The scenario `moving` (the default) moves the window
-between levels; `scenario:=cross` keeps one window for all of them. `goal:=rviz` tries the lab's way to give the goal:
-the scenario's goal is not used, the mission waits in `WAIT_GOAL` and a click on RViz's 2D Goal Pose starts each level
-(see "Flying in the lab", step 4).
-
-The level loop: every drone exists from the start; level N flies the first N and the others stay on the floor, never
-commanded. After a landing the mission is in `BETWEEN` (the drones are on the floor, the window may move: the sim's
-scenario moves it, in the lab a person does) and `/krazy8/mission_status` already names the next level. The next
-level starts by itself after `next_level_wait` seconds (`mission.yaml`), or, when that is 0, when someone calls the
-service (it is refused outside `BETWEEN`):
-
-```bash
-ros2 service call /krazy8/next_level std_srvs/srv/Trigger
-```
-
-Each level plans with the window where it is then (the planner logs the one it used) and refuses a window pose older
-than `window_max_age` (`planner.yaml`). An emergency in any level lands the flying drones and ends the run: the mission
-goes `ABORTED` and the next level never starts. After the last level the mission is `DONE`.
-
-Plot a plan for 3 drones (writes `plan_3d.png` and `plan_time.png` to `/tmp/krazy8_plots` and prints the rule checks):
-
-```bash
-cd krazy8_core
-PYTHONNOUSERSITE=1 python3 tools/plot_plan.py /tmp/krazy8_plots 3
-```
-
-Make the GIF above:
-
-```bash
-PYTHONNOUSERSITE=1 python3 tools/animate_plan.py /tmp/krazy8_plots/plan.gif 3
-```
-
-Start the scenario and the planner (level = number of drones; scenario `cross` or `same_side`):
-
-```bash
-ros2 launch krazy8_bringup plan.launch.py level:=3 scenario:=cross
-```
-
-In another terminal (source the workspace first), ask for a plan. An empty `starts` starts each drone `takeoff_height` above its
-origin (its own pose on the floor, taken once it has been still for a second). On `ok=True` the plan is published, latched, on `/krazy8/plan`; otherwise `violations` says why. Right after
-the launch it says `no pose yet` or `no steady origin yet`: wait two seconds and call again:
-
-```bash
-ros2 service call /krazy8/make_plan krazy8_msgs/srv/Plan "{drone_names: [cf1, cf2, cf3]}"
-```
-
-```bash
-ros2 topic echo --once /krazy8/plan --field plan_id
-```
-
-## Checking the requirements
-
-`requirements_checker` (in `krazy8_sim`) watches a whole run on the measured poses, not on the plan, and when the
-mission reaches `DONE` or `ABORTED` prints a PASS/FAIL table per level, writes a CSV (one row per level and rule) and
-exits 0 if every rule passed in every level, 1 otherwise (also 1 on Ctrl-C before the end: the run was not finished).
-It never uses the planner's own checks. `sim.launch.py` starts it with the sim (`check:=true`, the default; `check:=false`
-leaves it out): when it has printed its table the launch shuts the sim down, and the **last line of `ros2 launch` is
-`REQUIREMENTS: PASS` or `REQUIREMENTS: FAIL` with the checker's exit code** (the launch's own exit code stays 0; read the
-line, or the CSV). To check a run that is not started by `sim.launch.py` (a bag replay, the lab launch), start it by hand
-before the drones take off (their homes are the first steady poses), same `ROS_DOMAIN_ID`:
-
-```bash
-ros2 launch krazy8_bringup sim.launch.py rviz:=false check:=false
-```
-
-```bash
-cfg=$(ros2 pkg prefix krazy8_bringup)/share/krazy8_bringup/config
-ros2 run krazy8_sim requirements_checker --ros-args --params-file $cfg/common.yaml --params-file $cfg/checker.yaml
-```
-
-Rules per level: room, minimum height (outside takeoff and landing), the wall (inside the wall's slab a drone must be
-within the window opening; "no crossing needed" when goal and ORIGEN share a side), separation, the formation band
-(only while the plan's label is `formation` or `hold`), downwash, the 2 s hold, the way back (0.50 m above ORIGEN) and
-the landing on ORIGEN, no pose gap, no safety event or EMERGENCY, and the level reaching its end. Every limit is in
-[`config/checker.yaml`](krazy8_bringup/config/checker.yaml) with where it comes from. The CSV goes to
-`out_dir` (default `~/.ros/krazy8_checks/`). Use `use_sim_time: false` in the yaml for a run without `/clock`.
-
-## Flying in the lab
-
-Flights only in assigned slots with a teacher. The lab runs Crazyswarm2 and the mocap on its ground station; we run
-**our nodes only** (`real.launch.py`) on our computer, on the lab's ROS graph. How to join that graph (network, DDS
-profile, domain) is in the lab handout: **see the lab handout**; none of it is in this repo. Not checked in a real
-slot yet: the service names below follow the stock Crazyswarm2 (`/cfN/arm`, `/cfN/takeoff`, `/cfN/land`,
-`/cfN/notify_setpoints_stop`, and we publish `/cfN/cmd_full_state`).
-
-**Before the slot (once):** copy the template and edit it. `config/lab/` is git-ignored, so it is the place for anything
-private; nothing about the network goes in tracked files.
-
-```bash
-cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/config/lab
-```
-
-Each file there overlays the config file of the same name (`common.yaml`: drones and topics; `planner.yaml`: window
-radius and normal axis; `commander.yaml`: `arm: true`; `mission.yaml`: `next_level_wait: 0`, a manual go between levels; `goal.yaml`: a fixed goal
-for `goal_node`; a `goal_click.yaml` there would overlay the clicked goal's height, 1.0 m).
-Every value has a comment with its source or "to confirm". If your own `config/lab/common.yaml` (git-ignored) still has a
-`window_topic:` that points at another group's topic, delete that line: the default `/krazy8/window` is ours. The merged planner values also reach the safety node and
-the world view.
-
-**Making the Fast DDS profile.** The lab's mocap is only reachable through the laptop's wired adapter, and Fast DDS also
-tries every other interface (wifi, virtual ones), so the profile limits DDS to the wired adapter plus loopback. Make it
-once per network lease and keep it **outside the repo** (for example in your home folder); it holds this laptop's own IP.
-
-1. Find the wired adapter's address: `ip -4 addr`. It is the adapter on the lab's cable, not wifi; its `inet` line is the
-   address, without the `/prefix`. Write it down as `<laptop-wired-ip>`.
-2. Write the file (a skeleton: replace the placeholder, nothing else is lab specific):
-   ```xml
-   <?xml version="1.0" encoding="UTF-8" ?>
-   <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
-     <transport_descriptors>
-       <transport_descriptor>
-         <transport_id>udp_wired</transport_id>
-         <type>UDPv4</type>
-         <interfaceWhiteList>
-           <address><laptop-wired-ip></address>
-           <address>127.0.0.1</address>
-         </interfaceWhiteList>
-       </transport_descriptor>
-     </transport_descriptors>
-     <participant profile_name="participant_profile" is_default_profile="true">
-       <rtps>
-         <useBuiltinTransports>false</useBuiltinTransports>
-         <userTransports>
-           <transport_id>udp_wired</transport_id>
-         </userTransports>
-       </rtps>
-     </participant>
-   </profiles>
-   ```
-3. In each new terminal: `export FASTRTPS_DEFAULT_PROFILES_FILE=<path of the file>` (with the lab's domain, and
-   `RMW_IMPLEMENTATION` unset, or the file is not read).
-4. Check it works, with the lab's mocap running: `ros2 topic hz /poses` shows about 120 Hz. Nothing (or `no new messages`)
-   means the wrong address in the file, the wrong domain, or the lab's server is off. If the laptop gets a new address
-   (a new network lease), edit the file first, then open new terminals.
-
-**At the slot:**
-
-1. Environment, in a **new terminal** for each terminal of the slot, never one used for the sim (Humble here; on Juan's
-   laptop Jazzy, see [`docs/jazzy-checklist.md`](docs/jazzy-checklist.md); the commands in order are in
-   [`docs/lab-commands.md`](docs/lab-commands.md), step 1): `source src/krazy8/scripts/env.sh`, then join the lab's
-   graph as the handout says: `ROS_LOCALHOST_ONLY` **and** `ROS_AUTOMATIC_DISCOVERY_RANGE` unset (or the laptop will
-   not see the lab's network), the lab's domain, and `FASTRTPS_DEFAULT_PROFILES_FILE` pointing at the lab's Fast DDS
-   profile file (kept outside the repo). The profile holds the laptop's own IP: check it against `ip -4 addr` in every
-   new terminal and fix the file first if it changed. For sim runs only, in other terminals: `ROS_LOCALHOST_ONLY=1` on
-   Humble, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` on Jazzy (where `ROS_LOCALHOST_ONLY` is deprecated), and no
-   profile variable.
-2. The lab must be running its Crazyswarm2 server, the mocap and the drones (its own preflight). **The launch arms each
-   level's drones before its takeoff** (`arm:=true`, or `arm: true` in the lab config's `commander.yaml`): the commander
-   calls `/cfN/arm` for the level's drones, waits for every answer (`arm_timeout` 2 s) and `arm_settle` (1 s: the server
-   answers once the request is sent, not once the drone is armed), then takes off. It never disarms: the firmware
-   disarms about 5 s after landing, so every level arms again. No arm service, no answer or a failed call refuses the
-   takeoff with the reason (the mission ends `ABORTED`, nobody in the air). The manual arm call, as a fallback, is in
-   [`docs/lab-commands.md`](docs/lab-commands.md) step 2. `arm` is off by default (`commander.yaml`, and the sim,
-   which has no arm service).
-3. Check the inputs before takeoff:
-   ```bash
-   ros2 topic hz /poses                          # about 100-120 Hz
-   ros2 topic echo --once /krazy8/window         # the window, where it really is (our relay's topic)
-   ros2 service list | grep -E "cf[0-9]+/(arm|takeoff|land|notify_setpoints_stop)"   # one of each per drone
-   ros2 topic info -v /cf3/cmd_full_state        # only the lab's subscriber: we are the only publisher
-   ```
-   The window comes only from the lab's own `/poses`: since 7 Dec there is no `/vrpn_mocap/*` topic, and we do not depend
-   on another group's node. `real.launch.py` starts `window_relay` (`krazy8_bringup`), which republishes the body
-   `Ventana1` of `/poses` (`window_body` in `common.yaml`) as a `PoseStamped` on `/krazy8/window` (`window_topic`), the
-   topic every node of ours reads. Its warnings (in the launch output, node `window_relay`): "the window body 'Ventana1'
-   is not in /poses; bodies seen: [...]" = the mocap runs but has no body with that name (fix `window_body` or the rigid
-   body's name; it repeats only if the list of names changes); "no message on /poses" = the mocap stream is down or not
-   reaching this laptop (check the domain and the profile file). The window must not be missing at takeoff: the planner
-   refuses a window older than `window_max_age`.
-   The drones must be on their pads and still: each drone's origin is its own pose on the pad (steady for 1 s).
-4. Launch (the drones the lab gave us, in order; a level N flies the first N), then click the goal in RViz. **Every
-   attempt is logged** in `~/Documents/robotica_avanzada/lab-logs/`, outside the repo: the launch output through
-   `tee`, and a bag with `/rosout` started before it (the exact lines: [`docs/lab-commands.md`](docs/lab-commands.md)
-   steps 4 and 5):
-   ```bash
-   ros2 launch krazy8_bringup real.launch.py drones:=cf2,cf5 levels:=1,2 goal:=rviz arm:=true \
-       lab:=$PWD/src/krazy8/krazy8_bringup/config/lab 2>&1 | tee -i ~/Documents/robotica_avanzada/lab-logs/<date>-<try>.log
-   ```
-   RViz opens, the drones stay on the floor and the mission waits in `WAIT_GOAL` (the log says `IDLE -> WAIT_GOAL`;
-   RViz shows `WAIT_GOAL, level 1` and `click 2D Goal Pose` above the room). Pick **2D Goal Pose** in RViz's toolbar and click the goal on the
-   floor (the arrow's direction is ignored; the goal's height is `goal_height`, 1.0 m, in `goal_click.yaml`): the click
-   starts the level. Click inside the green rectangle on the floor (the room minus `room_margin`; for a level of 2 or 3
-   drones also inside the inner one, which leaves room for the formation). A goal the planner refuses is logged with
-   the reason (`mission: refused: ...`), nobody takes off and the mission waits for another click. A click at any other
-   time (planning, flying) is ignored with a log line. `goal:=rviz` needs RViz (`rviz:=true`, the default).
-   Without `goal:=rviz`: `goal:=x,y,z` starts `goal_node`, which publishes a fixed goal on `goal_topic` and the level
-   starts at once (the lab has no goal topic; if course staff name one, put it in the lab's `common.yaml` and start
-   without `goal:=`). `lab:=` defaults to the installed `lab.example`; `lab:=none` applies no overlay.
-5. In the log, before the first takeoff, the planner prints the window it read and `start / home: ...` (each drone's pad
-   pose and where it will return and land). Check them against reality. If something is missing the mission refuses
-   (`no pose yet on ...`, `no steady origin yet ...`, `no takeoff service yet ...`, `takeoff refused, no arm service`
-   or `no arm answer`) and ends `ABORTED` without moving.
-6. Between levels the mission waits in `BETWEEN` with the drones on the floor (`/krazy8/mission_status`). Move the
-   window if needed, then click the next level's goal with 2D Goal Pose (`goal:=rviz`), or give the go with the last
-   goal:
-   ```bash
-   ros2 service call /krazy8/next_level std_srvs/srv/Trigger
-   ```
-7. **Stopping.** After the last level the mission is `DONE`: Ctrl-C ends the launch. **Ctrl-C does not land anything:**
-   it only stops our nodes. A drone in the air then gets no setpoints: the firmware levels out after 0.5 s and cuts the
-   motors after 2 s (the handout also says the lab's daemon lands on a gap). So never Ctrl-C while a drone flies if
-   it can be avoided; to end a level early use the manual landing (step 8) first.
-8. **Emergency.** Our safety node lands every flying drone by itself and shows the reason (wall hit, out of the room,
-   no pose for 0.2 s, two drones closer than 0.15 m...). To land everything by hand while our nodes run, publish a
-   safety event (the commander lands every flying drone, the mission ends `ABORTED`):
-   ```bash
-   ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local
-   ```
-   If our nodes are dead or hung, the teacher uses the lab's own landing or its emergency stop (cuts the motors);
-   whoever holds the emergency stop keeps it in reach during the whole flight. Ctrl-C of our launch is not an emergency
-   stop. The raw `notify_setpoints_stop` then `land` service calls are a last resort only: **between them the motors are
-   off and the drone falls** (1.00 m to 0.67 m in the sim with a 0.8 s gap). Details and the exact calls:
-   [`docs/lab-commands.md`](docs/lab-commands.md) step 8.
-
-## Lab dry run without drones
-
-With no Crazyswarm2 server, `real.launch.py` plans from the mocap and refuses to take off cleanly. Replay the real
-window bag and launch our nodes on wall time (no `--clock`):
-
-```bash
-export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1   # Jazzy: ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST instead
-ros2 bag play <bag> --topics /poses   # the window is its body Ventana1; the relay makes /krazy8/window
-ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0 rviz:=false
-```
-
-## Packages
-
-| Package | What it is |
-| --- | --- |
-| [`krazy8_core`](krazy8_core) | Pure Python (numpy, no ROS): builds the mission plan and checks it against every rule. Plot tools. |
-| [`krazy8_msgs`](krazy8_msgs) | Interfaces: the `Trajectory` plan message, the `Plan` service, the `SetMode` and `Follow` actions, the `Setpoints`, `FollowerStatus`, `CommanderState` and `SafetyEvent` messages. |
-| [`krazy8_control`](krazy8_control) | Flight nodes: planner, follower, commander, mission, safety and world view. |
-| [`krazy8_sim`](krazy8_sim) | Sim-only nodes: the scenario (window and goal as poses), the mocap publisher (TF to the lab's `/poses`, a `NamedPoseArray`) and the requirements checker. |
-| [`krazy8_bringup`](krazy8_bringup) | Launch files, the configs the nodes run with, and the goal nodes (`goal_node`: a fixed goal; `goal_click_node`: the goal clicked in RViz). |
-
-## Development
-
-One formatter for every `.py` file: [ruff](https://docs.astral.sh/ruff/) (`ruff format`, line length 120, settings in
-[`pyproject.toml`](pyproject.toml)). It is a dev tool, not a runtime dependency: install it in the workspace venv
-(`source scripts/env.sh`, then `python -m pip install ruff`). From `src/krazy8`:
-
-```bash
-python -m ruff format .          # format everything
-python -m ruff format --check .  # only check (exit 1 if a file would change)
-```
-
-Format before every commit, and keep a formatting change in a commit of its own.
-
-## Configuration
-
-- The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone names and topic names),
-  `planner.yaml` (every number the planner uses), `scenarios/` (window pose, start positions and goal), `lab.example/` (values that differ in the lab), one file per other node
-  (`checker.yaml`, `commander.yaml`, `follower.yaml`, `goal_click.yaml`, `mission.yaml`, `safety.yaml`, `sim_pose.yaml`, `world_view.yaml`), `sim/server.yaml` (the sim server) and
-  `rviz/krazy8.rviz`.
-- Every value of the mission is a parameter: room, heights, wall, window, formation, speeds, hold time. Nothing is
-  hard-coded in the nodes.
-- Pick the levels with `levels:=1,2,3` and the scenario with `scenario:=moving|cross|same_side` (a file name in
-  `config/scenarios/`; add your own there; a scenario lists one window per level).
-- The patch for Crazyswarm2's sim (`patches/crazyswarm2-sim.patch`) fixes its hover offset (Mellinger mass from
-  `sim.mellinger_mass` in `server.yaml`), makes its mode switching and landing like the real firmware's, and stops
-  the quiet-shutdown traceback.
+- The values live in [`krazy8_bringup/config/`](krazy8_bringup/config): `common.yaml` (drone and topic names),
+  `planner.yaml` (every number the planner uses), `scenarios/` (window pose, start positions and goal per scenario;
+  add your own there, one window per level), `lab.example/` (the values that differ in the lab), one file per other node
+  and `rviz/krazy8.rviz`. Every value of the mission is a parameter; nothing is hard-coded in the nodes.
 - [`krazy8_core/config/example.yaml`](krazy8_core/config/example.yaml) holds the same values as `planner.yaml`, as a
   fixture for the core's tests and plot tools: change both together.
-
-## Layout
-
-Krazy-8 is one controller that runs against one of two environments: the lab (real Crazyflies, the mocap and
-Crazyswarm2's server) or the simulator (a simulated server, a scenario that gives the window and the goal, and a
-requirements checker). The controller's nodes are the same in both; only what is on the other side of `/poses` and
-`/cfN/...` changes.
-
-![Overview: the controller on the left, the lab and the simulator on the right](docs/diagrams/overview.svg)
-
-In the pictures a box is a node and an oval is a topic: an arrow into an oval is a publisher, an arrow out of it is a
-subscriber. A dashed arrow is a service or an action (caller to server). Green is the lab, orange the simulator.
-
-**Inputs.** Where `/poses`, the window and the goal come from.
-
-![Inputs](docs/diagrams/inputs.svg)
-
-**One level.** How the mission, planner, follower and commander fly a level, and which actions, services and topics
-they use.
-
-![One level](docs/diagrams/level.svg)
-
-**Safety.** What the safety node watches and what it can do.
-
-![Safety](docs/diagrams/safety.svg)
-
-**Simulator.** The parts that only exist in the simulator.
-
-![Simulator](docs/diagrams/sim.svg)
-
-The complete list of connections, node by node, is the table in [`docs/nodes.md`](docs/nodes.md#who-talks-to-whom), and
-each node is described there. The mission is the top-level state machine and never talks to the drones; the commander
-is the only node that does. The diagrams are Graphviz sources in [`docs/diagrams/`](docs/diagrams); regenerate the SVGs
-with `docs/diagrams/render.sh` (needs `graphviz`).
-
-With `plan.launch.py` (planner only) the scenario also publishes `/poses` itself, with the drones parked.
+- Tests: step 4 of the setup (156 tests). The core alone (plan and rule checks, no ROS) is
+  `PYTHONPATH=src/krazy8/krazy8_core python3 -m pytest -q src/krazy8/krazy8_core`.
+- Formatting: [ruff](https://docs.astral.sh/ruff/) (`ruff format`, line length 120, settings in
+  [`pyproject.toml`](pyproject.toml)). It is a dev tool: `python -m pip install ruff` in the workspace venv. From
+  `src/krazy8`, `python -m ruff format --check .` only checks; format before every commit and keep a formatting change
+  in a commit of its own.

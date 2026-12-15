@@ -2,7 +2,7 @@
 
 Every command we run, sim and lab, one line each. Copy-paste from the workspace root
 `~/Documents/robotica_avanzada/crazyflie_ws` unless a line says otherwise. The lab slot, in order, is in
-[`lab-commands.md`](lab-commands.md); the why is in the [README](../README.md). Times are on Juan's desktop (Humble,
+[`lab-commands.md`](lab-commands.md); the overview is in the [README](../README.md). Times are on Juan's desktop (Humble,
 12 cores); the sim runs slower than real time, so sim times are wall time.
 
 ## Every new terminal
@@ -15,7 +15,7 @@ ROS, the venv, the firmware bindings and `install/`; prints nothing. It does not
 ```bash
 export ROS_DOMAIN_ID=42
 ```
-Any number of your own for sim runs (every terminal of one run the same); in the lab, the lab's (from the handout).
+Any number of your own for sim runs (every terminal of one run the same); in the lab, the lab's own.
 
 ```bash
 export ROS_LOCALHOST_ONLY=1
@@ -36,7 +36,7 @@ little changed.
 ```bash
 python3 -m pytest -q src/krazy8/krazy8_core src/krazy8/krazy8_control src/krazy8/krazy8_bringup src/krazy8/krazy8_sim
 ```
-The full suite: `144 passed`, about 8 s.
+The full suite: `156 passed`, about 8 s.
 
 ```bash
 PYTHONPATH=src/krazy8/krazy8_core python3 -m pytest -q src/krazy8/krazy8_core
@@ -100,6 +100,10 @@ column -s, -t < ~/.ros/krazy8_checks/$(ls -t ~/.ros/krazy8_checks/ | head -1)
 The newest one as a table: one row per level and rule (`verdict` PASS, FAIL or N/A, the worst value, the limit, when,
 which drones).
 
+The level loop: every drone exists from the start; level N flies the first N and the others stay on the floor, never
+commanded. Each level plans with the window where it is then and refuses a window pose older than `window_max_age`
+(`planner.yaml`). An emergency in any level ends the run (`ABORTED`); after the last level the mission is `DONE`.
+
 Between levels the mission waits in `BETWEEN` (drones on the floor) for `next_level_wait` s (`mission.yaml`: 3 s in
 the sim, 0 = wait for a person, as in the lab). In another terminal:
 
@@ -158,7 +162,7 @@ violations` and writes `plan_3d.png` and `plan_time.png` to `/tmp/krazy8_plots`.
 ```bash
 python3 src/krazy8/krazy8_core/tools/animate_plan.py /tmp/krazy8_plots/plan.gif 3
 ```
-The README's GIF (top and side view) for 3 drones: `/tmp/krazy8_plots/plan.gif`, about 25 s. It works with the plain
+A GIF of the plan (top and side view) for 3 drones: `/tmp/krazy8_plots/plan.gif`, about 25 s. It works with the plain
 command (no 3D axes); the `Unable to import Axes3D` warning it prints is harmless.
 
 ## Watching a run
@@ -244,7 +248,7 @@ cfg=$(ros2 pkg prefix krazy8_bringup)/share/krazy8_bringup/config; ros2 run kraz
 Start it before a `check:=false` sim launch: `hold FAIL ... longest stay within 0.001 m of the goal`, every other rule
 `PASS`, `REQUIREMENTS: FAIL`, exit 1.
 
-The manual landing (the teacher's), while our nodes run:
+The manual landing (the supervisor's), while our nodes run:
 
 ```bash
 ros2 topic pub --once -w 1 --keep-alive 2 /krazy8/safety_event krazy8_msgs/msg/SafetyEvent "{trigger: manual, text: 'manual landing'}" --qos-reliability reliable --qos-durability transient_local
@@ -254,7 +258,7 @@ milliseconds), every drone goes `EMERGENCY` (`safety: manual landing`), the miss
 commander to subscribe (`-w 1`), stays 2 s for any late subscriber, then exits and leaves nothing behind: a later launch
 gets no stale event. Before takeoff and after landing the commander ignores it.
 
-If our nodes are dead or hung, the teacher uses **the lab's own landing or emergency stop**. Last resort only, the two
+If our nodes are dead or hung, use **the lab's own landing or emergency stop**. Last resort only, the two
 raw calls (the commander's values: `remain_valid_millisecs` 100, land at the drone's home z + `land_height` 0.0 over
 `land_duration` 2 s; the home z is in the log's `start / home` line, about 0.05-0.075 in the lab, 0.0 in the sim):
 
@@ -270,7 +274,7 @@ While our nodes run they do nothing at all: our 50 Hz stream cancels the land.
 
 ## The lab
 
-The slot, in order: [`lab-commands.md`](lab-commands.md): new terminals with the lab's domain and Fast DDS profile,
+The slot, in order: [`lab-commands.md`](lab-commands.md): new terminals with the lab's domain and Fast DDS profile (see the [README](../README.md#fly-it-in-the-lab)),
 the bag (with `/rosout`) and the launch output (`tee`) saved in `~/Documents/robotica_avanzada/lab-logs/`, and
 `arm:=true` (the commander arms each level's drones before its takeoff; a drone it cannot arm refuses the takeoff).
 
@@ -295,21 +299,20 @@ The lab's way: RViz opens, `goal_click_node` starts instead of `goal_node`, and 
 in `WAIT_GOAL` for a click on 2D Goal Pose. With no lab it stays in `IDLE` (no poses). `goal:=rviz rviz:=false` is
 refused at launch.
 
-The bag replay dry run (README, "Lab dry run without drones"): the real window bag in one terminal, our nodes on wall
-time in another.
+The bag replay dry run: a bag of the lab's mocap (any bag with `/poses` and the window body) in one terminal, our nodes
+on wall time in another.
 
 ```bash
-ros2 bag play ~/Documents/robotica_avanzada/research-scratch/b7-lab-fit/data/2026-12-04_lab_mision-cf3_ventana-real/rosbag2_2026_12_04-17_12_42 --topics /poses
+ros2 bag play <bag> --topics /poses
 ```
-68 s of the lab's mocap with the real window (any bag with `/poses` and the window works).
+Replays only the mocap's `/poses` (a bag is never in git; record one at the lab with `ros2 bag record /poses`). Use `ROS_LOCALHOST_ONLY=1` and your own domain.
 
 ```bash
 ros2 launch krazy8_bringup real.launch.py drones:=cf3 levels:=1 goal:=0.8,1.2,1.0 rviz:=false
 ```
-Started within 2 s of the bag: the planner logs the window it read (centre about 0.79, -0.14, 1.16) and `start / home:
-cf3 [0.857, -1.694, 0.075]`, `plan 1 published`, then `TAKEOFF -> ABORTED (... no takeoff service yet: ['cf3'])` (no
-Crazyswarm2 server): nothing flies. Ctrl-C ends it. The goal must be across this bag's window (its wall is the plane
-y = -0.14): the README's `1.7,0.0,1.0` is refused here (`plan refused: wall`).
+Started within 2 s of the bag: the planner logs the window it read and `start / home: cf3 [...]`, `plan 1 published`, then `TAKEOFF -> ABORTED (... no takeoff service yet: ['cf3'])` (no
+Crazyswarm2 server): nothing flies. Ctrl-C ends it. The goal must be across the bag's window: a goal on the wrong
+side of its wall is refused (`plan refused: wall`).
 
 ## Cleaning up
 

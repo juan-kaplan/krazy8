@@ -1,25 +1,25 @@
 # Lab slot: commands in order (Jazzy laptop)
 
-Short version of the README's "Flying in the lab". Every other command (sim, tests, watching a run):
-[`commands.md`](commands.md). Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only with a teacher.
-The lab's network details (domain, addresses, the Fast DDS profile) are in the lab handout and never in this repo.
+Longer version of the README's "Fly it in the lab". Every other command (sim, tests, watching a run):
+[`commands.md`](commands.md). Workspace: `~/Documents/robotica_avanzada/crazyflie_ws`. Flights only with a supervisor.
+The lab's network details (domain, addresses, the Fast DDS profile file) are given by the lab and are never in this repo; the README says how to make the profile.
 
 ## Once, before the slot (no lab needed)
 
 ```bash
 cd ~/Documents/robotica_avanzada/crazyflie_ws
 cp -r src/krazy8/krazy8_bringup/config/lab.example src/krazy8/krazy8_bringup/config/lab   # git-ignored; already made on this laptop
-cp -n src/krazy8/krazy8_bringup/config/lab.example/commander.yaml src/krazy8/krazy8_bringup/config/lab/   # arm: true (new in B14) into an older copy
+cp -n src/krazy8/krazy8_bringup/config/lab.example/commander.yaml src/krazy8/krazy8_bringup/config/lab/   # arm: true, if an older copy lacks it
 mkdir -p ~/Documents/robotica_avanzada/lab-logs   # every launch log and bag goes here, outside the repo
 ```
 
-The lab's Fast DDS profile file (from the handout; it holds this laptop's own IP) lives outside the repo, never in
-`src/`. Its path is used in step 1.
+The Fast DDS profile file (made as in the [README](../README.md#fly-it-in-the-lab); it holds this laptop's own IP) lives
+outside the repo, never in `src/`. Its path is used in step 1.
 
 Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in at the lab:
-- `planner.yaml`: `window_radius` (0.2286 is another group's number, not measured) and `window_normal_axis` (x).
+- `planner.yaml`: `window_radius` (0.2286 is the number we were given, not measured by us) and `window_normal_axis` (x).
 - `common.yaml`: `drone_names` (the drones the lab gives us, in order; or pass `drones:=` at launch).
-- the goal: clicked in RViz at the slot (`goal:=rviz`, step 5); its height is `goal_height` 1.0 m
+- the goal: clicked in RViz at the slot (`goal:=rviz`, steps 5 and 6); its height is `goal_height` 1.0 m
   (`config/goal_click.yaml`; to change it, a `goal_click.yaml` with a `goal_click_node` section in `config/lab/`).
   Level-3 goals must be within 1.76 m of the centre in x and y (RViz draws the box).
 
@@ -33,8 +33,8 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    cd ~/Documents/robotica_avanzada/crazyflie_ws
    unset ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE
    source src/krazy8/scripts/env.sh
-   export ROS_DOMAIN_ID=<the lab's, from the handout>
-   export FASTRTPS_DEFAULT_PROFILES_FILE=<the lab's profile file, its full path>
+   export ROS_DOMAIN_ID=<the lab's domain>
+   export FASTRTPS_DEFAULT_PROFILES_FILE=<your profile file, its full path>
    ip -4 addr                                            # this laptop's IP on the lab's network now
    grep -n "address" "$FASTRTPS_DEFAULT_PROFILES_FILE"   # the IP the profile holds: must be the same
    ros2 daemon stop                                      # a daemon started with other settings would answer for them
@@ -51,7 +51,7 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ros2 service call /cf2/arm crazyflie_interfaces/srv/Arm "{arm: true}"
    ```
    then launch with `arm:=false`. The firmware disarms again about 5 s after each landing: arm again before each level.
-   **An unarmed takeoff** shows in the lab server's log (another group's bag, 10 Dec) as `takeoff refused by the
+   **An unarmed takeoff** shows in the lab server's log (from a recorded lab session) as `takeoff refused by the
    firmware: EBUSY (16), the supervisor does not allow flight (not armed, ...)`: the drone stays on the floor and our
    takeoff ends `timeout` after `takeoff_timeout` 20 s (our commander does not see that refusal). Arm and try again.
 3. **Check the inputs** (all four must look right before launching):
@@ -68,8 +68,8 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ```
    Its warnings: `the window body 'Ventana1' is not in /poses; bodies seen: [...]` = the mocap runs but has no body
    with that name (fix `window_body`, or ask the lab); `no message on /poses` = no mocap stream here (domain, profile
-   file). **In your own `config/lab/common.yaml`, delete the line `window_topic: ...` that points at the other group's
-   topic** (or set it to `/krazy8/window`): we do not use another group's node.
+   file). **In your own `config/lab/common.yaml`, `window_topic` must be `/krazy8/window`** (delete the line, or set it to
+   that): the window comes from our own relay, not from a node of the lab.
 4. **Record** (its own terminal, opened as in step 1; start it before the launch, Ctrl-C it after `DONE`). `<date>-<try>`
    names each attempt, for example `2026-12-15-try1`:
    ```bash
@@ -105,7 +105,7 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    ```
    Our commander stops streaming and lands every flying drone (notify, then land, in milliseconds); every drone goes
    `EMERGENCY` and the mission ends `ABORTED`. The command exits after 2 s and leaves nothing behind for a later launch.
-   If our nodes are dead or hung, the teacher uses **the lab's own landing or emergency stop**. Keep the lab's
+   If our nodes are dead or hung, use **the lab's own landing or emergency stop**. Keep the lab's
    emergency stop in reach the whole flight. Last resort only, the two raw calls, in this order (`height`: the drone's
    home z from the log's `start / home` line; 0.06 here is an example):
    ```bash
@@ -116,10 +116,23 @@ Edit `src/krazy8/krazy8_bringup/config/lab/`; every value has a comment. Fill in
    0.67 m). While our nodes run they do nothing: our 50 Hz stream cancels the land. All commands:
    [`commands.md`](commands.md).
 
-## Checked on this laptop (no lab)
+## Known failures
+
+- `takeoff failed: timeout`: look in `/rosout` for the lab server's `EBUSY ... not armed` or `arm(1) refused by the
+  firmware`. Check the drone's battery, locked and tumbled flags first (`ros2 topic echo --once --field data
+  /display/vehicle/cf1/status/can_be_armed`, also `is_locked`, `is_tumbled`, `battery`). Our commander logs `armed` even
+  when the firmware refused.
+- `setpoints_lost`: the follower's 50 Hz stream stalled (gaps up to 0.56 s, caused by its multi-threaded executor). The
+  fix (a single-threaded follower) is merged but was not tried on real drones; the lab flights set
+  `setpoint_timeout: 0.6` in `config/lab/commander.yaml` (the template does not) instead of the default 0.3, as a stopgap.
+- `refused: room` or `wall`: the goal or the window pose does not fit the room; click the goal inside the area.
+- `the window body 'Ventana1' is not in /poses`: set `window_body` in `config/lab/common.yaml`.
+- No `/poses`: a network problem (domain, profile, interface) or the lab's server is off.
+
+## What was checked
 
 Build, tests, the sim mission and the lab launch without drones (`real.launch.py drones:=cf3 levels:=1 goal:=1.7,0.0,1.0
-rviz:=false lab:=<config/lab>`: nodes start, goal logged, mission in `IDLE`, Ctrl-C clean). `goal:=rviz` (B13): checked in
-the sim on Humble only (wait, refused click, click ignored in flight, click in `BETWEEN`), with the click sent as
-RViz's message; not on Jazzy. Not checked: the lab's network, the real service names (stock Crazyswarm2 names are
-assumed), any real flight.
+rviz:=false lab:=<config/lab>`: nodes start, goal logged, mission in `IDLE`, Ctrl-C clean). `goal:=rviz`: checked in
+the sim on Humble (wait, refused click, click ignored in flight, click in `BETWEEN`), with the click sent as RViz's
+message. Flown in the lab on 14 Dec 2026: levels 1, 2 and 3 reached `DONE`, with `setpoint_timeout` 0.6 s (the default
+is 0.3 s).

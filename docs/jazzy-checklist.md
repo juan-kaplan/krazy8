@@ -8,7 +8,7 @@ Anything that fails is a finding: note the command and the output. The numbers i
    mkdir -p ~/krazy8_ws/src/deps && cd ~/krazy8_ws/src
    git clone https://github.com/juan-kaplan/krazy8.git
    cd ~/krazy8_ws
-   vcs import --recursive src/deps < src/krazy8/deps.repos   # about 35 minutes
+   vcs import --recursive src/deps < src/krazy8/deps.repos   # a few minutes
    ```
    Works: `src/deps` holds `crazyswarm2`, `motion_capture_tracking` and `crazyflie-firmware` at the pinned commits.
 2. **Python environment and sim patch** (as in the README's Quick start):
@@ -17,7 +17,7 @@ Anything that fails is a finding: note the command and the output. The numbers i
    uv pip install --python .venv/bin/python -r src/krazy8/requirements.txt swig
    src/krazy8/scripts/apply_sim_patch.sh
    touch src/deps/crazyflie-firmware/COLCON_IGNORE
-   (source .venv/bin/activate && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
+   (source .venv/bin/activate && export PYTHONNOUSERSITE=1 && cd src/deps/crazyflie-firmware && make cf2_defconfig && make bindings_python)
    ```
    Works: the patch applies without rejects (if the pinned Crazyswarm2 does not build on Jazzy, that is the first
    thing to report) and `make bindings_python` ends without an error. Not checked on Jazzy: the Python version of
@@ -34,7 +34,7 @@ Anything that fails is a finding: note the command and the output. The numbers i
    cd src/krazy8
    PYTHONNOUSERSITE=1 python3 -m pytest -q krazy8_core krazy8_control krazy8_bringup krazy8_sim
    ```
-   Works: all pass (97 on Humble at B9). Not checked on Jazzy: `pytest<8` against Jazzy's `launch_testing` plugin.
+   Works: all pass (156 on Humble now). Not checked on Jazzy: `pytest<8` against Jazzy's `launch_testing` plugin.
 5. **One sim run** (`ROS_DOMAIN_ID` of your choice, a free one):
    ```bash
    export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1

@@ -258,7 +258,7 @@ clock slows down for it, and what to stream when the clock is not at its nominal
 
 ## window relay (`krazy8_bringup/window_relay.py`, lab and sim)
 
-Takes the window from the lab's own mocap stream, so no other group's node is needed. It subscribes to `poses_topic`
+Takes the window from the lab's own mocap stream, so no node of the lab's is needed. It subscribes to `poses_topic`
 (`NamedPoseArray`, best effort), picks the body named `window_body` and republishes its pose as a `PoseStamped` on
 `window_topic` (best effort; header frame `frame_id`, stamp of the mocap message). Every node that needs the window reads
 `window_topic`.
@@ -276,8 +276,8 @@ Diagnosis (the node's main use at the lab), checked every `check_period` s:
 ## goal node (`krazy8_bringup/goal_node.py`, lab)
 
 Publishes a fixed OBJETIVO as a `PoseStamped` on `goal_topic`, as the sim's scenario does (reliable, transient local,
-world frame, orientation identity). The lab has no goal topic (B7), so `real.launch.py` starts this when a goal is given;
-if course staff name a topic, remap `goal_topic` instead and do not start it.
+world frame, orientation identity). The lab has no goal topic, so `real.launch.py` starts this when a goal is given;
+if the lab names a topic, remap `goal_topic` instead and do not start it.
 
 **Parameters:** `goal_topic`, `goal` (x, y, z in m), `frame_id`, `publish_rate` (Hz: the planner keeps the latest one; the
 latch alone would do, the repeats also reach a late volatile subscriber).
@@ -329,8 +329,8 @@ named like it, plus the window as the body `window_body` (the lab's `Ventana1`),
 
 ## requirements checker (`krazy8_sim/requirements_checker.py`, sim only)
 
-Watches one whole run and, when the mission reaches DONE or ABORTED, checks what the drones actually flew against the
-assignment ([`requirements.py`](../krazy8_sim/krazy8_sim/requirements.py), see [`core.md`](core.md)), prints a table per
+Watches one whole run and, when the mission reaches DONE or ABORTED, checks what the drones actually flew against the rules of the
+mission ([`requirements.py`](../krazy8_sim/krazy8_sim/requirements.py), see [`core.md`](core.md)), prints a table per
 level, writes a CSV and exits 0 if every rule passed in every level, 1 otherwise (also 1 on Ctrl-C before the end: the
 run was not finished).
 
