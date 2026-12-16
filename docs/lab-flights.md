@@ -53,7 +53,7 @@ flipped because the camera image is a mirror image of the mocap frame (the start
 - The three drones took off to 0.50 to 0.51 m above their pads, crossed the window within 3.5 cm
   of its centre (window radius 0.30 m), held the goal for 3.0 s with the group centre 1.5 cm from it, and came back.
 - Closest approach between two drones: 0.175 m (cf2 and cf3), against the 0.15 m minimum.
-- Lowest flying height: 0.563 m above the floor (0.487 m above the pad, during the way-back hover).
+- Lowest flying height: 0.563 m above the floor (0.487 m above the pad, in the first seconds after the stream starts, when the takeoff hover sags).
 - Landing: cf1 and cf2 within 1.6 cm of where they started, cf3 within 8.6 cm.
 
 ![Try 12, cf1: x, y and z against time, setpoint and mocap, phases shaded](lab/timeseries_try12.png)
