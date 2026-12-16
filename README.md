@@ -18,6 +18,14 @@ plan, a follower that streams it, and a safety node that lands everything when a
 <sub>Level 3 (three drones) in the simulator, in RViz: top view and side view of the same run, sped up 4x (the simulator
 runs at about 0.27x real time here, so this is close to real time).</sub>
 
+<p align="center">
+  <img src="docs/lab/try12-side-by-side.webp" width="100%" alt="Level 3 with three real Crazyflies in the lab: the overhead camera next to the motion capture top view">
+</p>
+
+<sub>Level 3 with three real Crazyflies in the lab (14 Dec 2026, try 12): the overhead camera on the left, the motion capture
+top view on the right (x flipped to match the camera). The goal is just outside the camera's view. More in the
+[flight report](docs/lab-flights.md).</sub>
+
 Start here: [set it up](#set-up-from-scratch), [try it in the simulator](#try-it-in-the-simulator),
 [fly it in the lab](#fly-it-in-the-lab), [how it works](#how-it-works).
 
@@ -39,6 +47,10 @@ published. A separate requirements checker then judges what the drones really fl
 | Lab, 14 Dec 2026 | Levels 1, 2 and 3 each flew to `DONE` with real Crazyflies (12 tries in the slot; the flights went well, see the limits). Our nodes only: the lab ran Crazyswarm2 and the mocap. |
 | Ubuntu 22.04, ROS 2 Humble | Developed and tested here: 156 tests pass. |
 | Ubuntu 24.04, ROS 2 Jazzy | Built and flown in the simulator on 12 Dec (`REQUIREMENTS: PASS`). On that run one timing-sensitive test failed (`test_planner_origins.py`, a wait that is too short, not a planner error). Not re-run since. |
+
+![The 12 tries of the lab slot, coloured by mission phase](docs/lab/overview.png)
+
+The tries that did not reach `DONE`, and why, are in the [flight report](docs/lab-flights.md).
 
 **Known limits**
 
